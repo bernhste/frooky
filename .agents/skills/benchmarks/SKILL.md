@@ -1,11 +1,11 @@
 ---
 name: benchmarks
-description: Use when running a frooky benchmark or stress run (scripts/benchmark_*.py, stress_startup.py), when changing these scripts or their cases in frooky/agent/benchmarks/, or when changing the measured numbers, tables or charts of docs/performance.md and docs/under-the-hood/performance.md.
+description: Use when running a frooky benchmark or stress run (scripts/benchmark.py), when changing these scripts or their cases in frooky/agent/benchmarks/, or when changing the measured numbers, tables or charts of docs/performance.md and docs/under-the-hood/performance.md.
 ---
 
 # Benchmarks and the performance pages
 
-What each benchmark measures, and how `generate_benchmark_tables.py` fills the pages, is in `docs/develop.md#benchmarks`. Show results in a reply, commit message or release notes in the style of the `write-messages` skill ("Benchmark tables").
+What each benchmark measures, and how `benchmark.py tables` fills the pages, is in `docs/develop.md#benchmarks`. Show results in a reply, commit message or release notes in the style of the `write-messages` skill ("Benchmark tables").
 
 ## Before a run
 
@@ -17,30 +17,30 @@ What each benchmark measures, and how `generate_benchmark_tables.py` fills the p
 ## Commands
 
 ```bash
-uv run scripts/benchmark_hooks.py -a    # time per hooked call for each hook kind and setting (-d <id>, -k <text>)
-uv run scripts/benchmark_install.py -a  # time to search and install hooks, for each hook kind and pattern (-d <id>, -k <text>; -k "in steps": each step)
-uv run scripts/benchmark_load.py -a     # events and MB per second in the output file and dropped events under load (-d <id>, -k <text>, --host-only)
-uv run scripts/benchmark_load.py --stress -a   # only check that the app survives and no event is lost
-uv run scripts/benchmark_startup.py -a  # time until the hooks are ready and until an Android app shows its first screen, and the app's memory (-d <id>, -n <starts>)
-uv run scripts/stress_startup.py -a --platform android   # start an app 20 times with many hooks, with and without installEarly (-d <id>, -n <starts>)
-uv run scripts/generate_benchmark_tables.py --measure results   # run all benchmarks on all devices, and write the numbers of both pages whenever a device is done
-uv run scripts/generate_benchmark_tables.py results/*.json      # only write the numbers of these files
+uv run scripts/benchmark.py hooks -a    # time per hooked call for each hook kind and setting (-d <id>, -k <text>)
+uv run scripts/benchmark.py install -a  # time to search and install hooks, for each hook kind and pattern (-d <id>, -k <text>; -k "in steps": each step)
+uv run scripts/benchmark.py load -a     # events and MB per second in the output file and dropped events under load (-d <id>, -k <text>, --host-only)
+uv run scripts/benchmark.py load --stress -a   # only check that the app survives and no event is lost
+uv run scripts/benchmark.py startup -a  # time until the hooks are ready and until an Android app shows its first screen, and the app's memory (-d <id>, -n <starts>)
+uv run scripts/benchmark.py stress -a --platform android   # start an app 20 times with many hooks, with and without installEarly (-d <id>, -n <starts>)
+uv run scripts/benchmark.py tables --measure results   # run all benchmarks on all devices, and write the numbers of both pages whenever a device is done
+uv run scripts/benchmark.py tables results/*.json      # only write the numbers of these files
 ```
 
 | Run                          | After a change to                          |
 | ---------------------------- | ------------------------------------------ |
-| `benchmark_hooks.py`         | Code that runs on every hooked call        |
-| `benchmark_install.py`       | How hooks are searched or installed        |
-| `benchmark_load.py`          | The event queue or the host's output       |
-| `benchmark_startup.py`       | How the agent loads                        |
-| `benchmark_load.py --stress` | How hooks are installed, removed or called |
-| `stress_startup.py`          | Spawning or early hooking                  |
+| `benchmark.py hooks`         | Code that runs on every hooked call        |
+| `benchmark.py install`       | How hooks are searched or installed        |
+| `benchmark.py load`          | The event queue or the host's output       |
+| `benchmark.py startup`       | How the agent loads                        |
+| `benchmark.py load --stress` | How hooks are installed, removed or called |
+| `benchmark.py stress`        | Spawning or early hooking                  |
 
 ## Where the code is
 
 1. `frooky/agent/benchmarks/*.ts`: the cases, which run inside the target app.
-2. `scripts/benchmark_*.py` with `scripts/_benchmark.py`: one worker per device, print Markdown tables, `-o <file>` writes JSON.
-3. `scripts/generate_benchmark_tables.py`: writes the numbers into the pages, from `_performance_rows.py` (rows of the tables and charts, and their cases), `_performance_sentences.py` (numbers in the text) and `_performance_charts.py` (charts).
+2. `scripts/benchmark.py` with `scripts/benchmark_lib/_benchmark.py`: one worker per device, print Markdown tables, `-o <file>` writes JSON.
+3. `scripts/benchmark.py tables`: writes the numbers into the pages, from `_performance_rows.py` (rows of the tables and charts, and their cases), `_performance_sentences.py` (numbers in the text) and `_performance_charts.py` (charts).
 
 ## Rules for the performance pages
 

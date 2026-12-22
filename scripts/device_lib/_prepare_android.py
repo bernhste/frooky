@@ -17,8 +17,9 @@ import urllib.request
 from pathlib import Path
 
 import frida
-from _device import ADB_TIMEOUT
-from _devices import attached_serials
+
+from device_lib._device import ADB_TIMEOUT
+from device_lib._devices import attached_serials
 
 DEVICE_DIR = "/data/local/tmp"
 CACHE_DIR = Path.home() / ".cache" / "frooky" / "frida-server"

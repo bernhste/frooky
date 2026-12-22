@@ -8,16 +8,16 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 
-import benchmark_hooks
-import benchmark_install
-import benchmark_load
-import benchmark_startup
-import generate_benchmark_tables
-import stress_startup
-from _performance_charts import CHARTS, WIDTH, Chart, bars, draw_chart, read_totals
-from _performance_rows import END_TO_END, INSTALLATION
-from _performance_sentences import Sentence, differences, rounded, sentences, span
-from generate_benchmark_tables import (
+from benchmark_lib import hooks as benchmark_hooks
+from benchmark_lib import install as benchmark_install
+from benchmark_lib import load as benchmark_load
+from benchmark_lib import startup as benchmark_startup
+from benchmark_lib import stress as stress_startup
+from benchmark_lib import tables as generate_benchmark_tables
+from benchmark_lib._performance_charts import CHARTS, WIDTH, Chart, bars, draw_chart, read_totals
+from benchmark_lib._performance_rows import END_TO_END, INSTALLATION
+from benchmark_lib._performance_sentences import Sentence, differences, rounded, sentences, span
+from benchmark_lib.tables import (
     BENCHMARKS,
     CountTable,
     Device,
@@ -266,14 +266,14 @@ def test_the_environment_of_a_measured_device_is_replaced():
 
 def test_the_benchmarks_accept_the_options_of_measure():
     parsers = {
-        "benchmark_hooks.py": benchmark_hooks,
-        "benchmark_install.py": benchmark_install,
-        "benchmark_load.py": benchmark_load,
-        "benchmark_startup.py": benchmark_startup,
-        "stress_startup.py": stress_startup,
+        "hooks": benchmark_hooks,
+        "install": benchmark_install,
+        "load": benchmark_load,
+        "startup": benchmark_startup,
+        "stress": stress_startup,
     }
-    for script, *options in BENCHMARKS.values():
-        assert parsers[script].build_parser().parse_args(["-a", *options, "-o", "x.json"]).output == Path("x.json")
+    for command, *options in BENCHMARKS.values():
+        assert parsers[command].build_parser().parse_args(["-a", *options, "-o", "x.json"]).output == Path("x.json")
 
 
 def test_measure_updates_the_page_after_each_device_and_goes_on_after_an_interruption(tmp_path, monkeypatch):
@@ -286,7 +286,7 @@ def test_measure_updates_the_page_after_each_device_and_goes_on_after_an_interru
         def __init__(self, command, **_):
             self.output = Path(command[-1])
             self.devices = 0
-            started.append(Path(command[1]).name)
+            started.append(command[2])
 
         def poll(self):
             self.devices += 1
@@ -300,10 +300,10 @@ def test_measure_updates_the_page_after_each_device_and_goes_on_after_an_interru
     updates = []
 
     measure(tmp_path, None, lambda files: updates.append([file.name for file in files]))
-    assert started == [script for name, (script, *_) in BENCHMARKS.items() if name != "hooks"]
+    assert started == [command for name, (command, *_) in BENCHMARKS.items() if name != "hooks"]
     assert updates[:3] == [["hooks.json", "install.unfinished.json"]] * 2 + [["hooks.json", "install.json", "load.unfinished.json"]]
     assert sorted(file.stem for file in tmp_path.iterdir()) == sorted(BENCHMARKS)
 
     started.clear()
     measure(tmp_path, ["install"], lambda _: None)
-    assert started == ["benchmark_install.py"]
+    assert started == ["install"]

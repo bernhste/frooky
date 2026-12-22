@@ -1,22 +1,18 @@
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import io
 import lzma
 import sys
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-SCRIPTS = Path(__file__).resolve().parents[4] / "scripts"
-# The script imports _devices from its own folder.
-sys.path.insert(0, str(SCRIPTS))
-spec = importlib.util.spec_from_file_location("prepare_android_devices", SCRIPTS / "prepare_android_devices.py")
-assert spec is not None and spec.loader is not None
-prepare = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(prepare)
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
+
+from device_lib import _prepare_android as prepare
 
 BINARY = b"\x7fELF frida-server"
 COMPRESSED = lzma.compress(BINARY)
@@ -73,8 +69,8 @@ class TestGithubApi:
 
 
 class TestEnsureInstalled:
-    def device(self, files: dict[str, bytes]) -> MagicMock:
-        device = prepare.Device("emulator-5554")
+    def device(self, files: dict[str, bytes]) -> Any:
+        device: Any = prepare.Device("emulator-5554")
         device.shell = MagicMock(side_effect=lambda cmd, root=False: "x86_64" if cmd.startswith("getprop") else " ".join(files) if cmd.startswith("ls ") else "17.31.0" if "--version" in cmd else "")
         device.sha256 = lambda path: hashlib.sha256(files[path]).hexdigest() if path in files else ""
         return device
@@ -117,6 +113,6 @@ class TestVersion:
         assert not prepare.VERSION_PATTERN.match(version)
 
     def test_main_rejects_anything_else(self, monkeypatch):
-        monkeypatch.setattr(sys, "argv", ["prepare_android_devices.py", "-s", "emulator-5554", "--frida-version", "17.31.0;reboot"])
+        monkeypatch.setattr(sys, "argv", ["device_lib._prepare_android.py", "-s", "emulator-5554", "--frida-version", "17.31.0;reboot"])
         with pytest.raises(SystemExit, match="Not a frida version"):
             prepare.main()

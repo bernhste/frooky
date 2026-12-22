@@ -7,8 +7,8 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from _performance_rows import DECODING, JAVA_LISTS, SHORT_TEXTS, STACK_TRACES, UNHOOKED
-from benchmark_load import rate
+from benchmark_lib._performance_rows import DECODING, JAVA_LISTS, SHORT_TEXTS, STACK_TRACES, UNHOOKED
+from benchmark_lib.load import rate
 
 # By device ID, case and measurement.
 Data = dict[str, dict[str, dict[str, Any]]]

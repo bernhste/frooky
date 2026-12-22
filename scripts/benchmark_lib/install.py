@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Measure how long frooky takes to install hooks, per hook kind and pattern, on Android and iOS devices (docs/develop.md)."""
 
 from __future__ import annotations
@@ -9,8 +8,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from _benchmark import App, Case, benchmark_parser, measure, run_as_worker, run_cases
-from benchmark_hooks import format_ns, markdown_table
+from benchmark_lib._benchmark import App, Case, benchmark_parser, measure, run_as_worker, run_cases
+from benchmark_lib.hooks import format_ns, markdown_table
 
 TABLES = {
     "totalNs": "Until all hooks are installed",
@@ -106,10 +105,6 @@ def main() -> int:
     if run_as_worker(run_worker):
         return 0
     args = build_parser().parse_args()
-    reports, complete = measure(__file__, args, "install-{platform}", rounds=args.rounds)
+    reports, complete = measure("install", args, "install-{platform}", rounds=args.rounds)
     print("\n\n".join(markdown_table(reports, title, times, "ms") for times, title in TABLES.items()))
     return 0 if complete else 1
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

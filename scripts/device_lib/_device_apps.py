@@ -7,8 +7,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from _device import ADB_TIMEOUT, ANDROID_TARGET_APPS_DIR, IOS_TARGET_APPS_DIR, ROOT, Device, package_id, target_apps
-from _device_selection import apply_adb_host, select_devices, split_unreachable
+from device_lib._device import ADB_TIMEOUT, ANDROID_TARGET_APPS_DIR, IOS_TARGET_APPS_DIR, ROOT, Device, package_id, target_apps
+from device_lib._device_selection import apply_adb_host, select_devices, split_unreachable
 
 INSTALL_TIMEOUT = 300
 

@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 
-import benchmark_install
-from benchmark_install import STEPS, describe, measure_steps
+from benchmark_lib import install as benchmark_install
+from benchmark_lib.install import STEPS, describe, measure_steps
 
 
 def measure(monkeypatch, failing: str = "") -> dict[str, dict]:

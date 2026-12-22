@@ -12,10 +12,10 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-from _appium import appium_reachable, ios_discovery_server_url
-from _device import ADB_TIMEOUT, DEFAULT_IOS_BUNDLE_ID, IOS_TARGET_APPS_DIR, Device, android_device, wda_url
-from _frida_gadget import probe_remote_frida, tcp_reachable
-from _ios_host_discovery import GADGET_DEFAULT_PORT, IOS_DISCOVERY_DEFAULT_PORT, UsbmuxRelayManager, collect_local_ios_devices
+from device_lib._appium import appium_reachable, ios_discovery_server_url
+from device_lib._device import ADB_TIMEOUT, DEFAULT_IOS_BUNDLE_ID, IOS_TARGET_APPS_DIR, Device, android_device, wda_url
+from device_lib._frida_gadget import probe_remote_frida, tcp_reachable
+from device_lib._ios_host_discovery import GADGET_DEFAULT_PORT, IOS_DISCOVERY_DEFAULT_PORT, UsbmuxRelayManager, collect_local_ios_devices
 
 ANDROID_PROPS = ("ro.build.version.release", "ro.build.version.sdk", "ro.product.cpu.abi", "ro.product.model")
 _LOCAL_USB_RELAY = UsbmuxRelayManager(bind_host="127.0.0.1", base_port=0)

@@ -21,8 +21,8 @@ from typing import Any
 
 import yaml
 
-REPOSITORY = Path(__file__).resolve().parent.parent
-FUNCTIONS_DIR = Path(__file__).resolve().parent / "native_functions"
+REPOSITORY = Path(__file__).resolve().parents[2]
+FUNCTIONS_DIR = Path(__file__).resolve().parents[1] / "native_functions"
 SPECIFICATIONS = ("platform.yaml", "third_party.yaml")
 
 HEADER = """\

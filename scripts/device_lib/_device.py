@@ -4,9 +4,9 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from _ios_host_discovery import GADGET_DEFAULT_PORT
+from device_lib._ios_host_discovery import GADGET_DEFAULT_PORT
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 AGENT_DIR = ROOT / "frooky" / "agent"
 ANDROID_TARGET_APPS_DIR = ROOT / "tests" / "target-apps" / "android"
 IOS_TARGET_APPS_DIR = ROOT / "tests" / "target-apps" / "ios"

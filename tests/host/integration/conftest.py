@@ -15,9 +15,9 @@ from pathlib import Path
 import frida
 import pytest
 import urllib3
-from _appium import appium_options, ios_wda_bundle_id, missing_appium_driver_hint
 from appium import webdriver
 from appium.webdriver.common.appiumby import AppiumBy
+from device_lib._appium import appium_options, ios_wda_bundle_id, missing_appium_driver_hint
 from selenium.common.exceptions import StaleElementReferenceException, TimeoutException, WebDriverException
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait

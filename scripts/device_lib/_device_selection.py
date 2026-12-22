@@ -4,13 +4,13 @@ import argparse
 import os
 import sys
 
-from _appium import APPIUM_DEFAULT, APPIUM_DEFAULT_PORT, appium_reachable, appium_server_url, verify_appium_ready
-from _device import ADB_DEFAULT_PORT, DEFAULT_ANDROID_PACKAGE_ID, DEFAULT_IOS_BUNDLE_ID, Device, parse_host_port, wda_url, with_port
-from _device_config import load_device_config
-from _devices import discover_devices, probe_configured_devices
-from _frida_gadget import probe_remote_frida
-from _ios_host_discovery import GADGET_DEFAULT_PORT
-from _wda_bridge import WdaBridge
+from device_lib._appium import APPIUM_DEFAULT, APPIUM_DEFAULT_PORT, appium_reachable, appium_server_url, verify_appium_ready
+from device_lib._device import ADB_DEFAULT_PORT, DEFAULT_ANDROID_PACKAGE_ID, DEFAULT_IOS_BUNDLE_ID, Device, parse_host_port, wda_url, with_port
+from device_lib._device_config import load_device_config
+from device_lib._devices import discover_devices, probe_configured_devices
+from device_lib._frida_gadget import probe_remote_frida
+from device_lib._ios_host_discovery import GADGET_DEFAULT_PORT
+from device_lib._wda_bridge import WdaBridge
 
 SHORTHAND_FILTERS: dict[str, tuple[str, str]] = {
     "ios-simulator": ("ios", "simulator"),

@@ -8,8 +8,8 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from _device import Device, parse_host_port
-from _ios_host_discovery import GADGET_DEFAULT_PORT
+from device_lib._device import Device, parse_host_port
+from device_lib._ios_host_discovery import GADGET_DEFAULT_PORT
 
 # Seconds to wait for Gadget TCP port after Appium launches the app.
 GADGET_PORT_TIMEOUT = 30

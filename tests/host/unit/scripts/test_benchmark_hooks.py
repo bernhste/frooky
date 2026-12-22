@@ -9,8 +9,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 
-import benchmark_hooks
-from benchmark_hooks import cases_in_turns, format_ns, markdown_table, problem_of, run_in_turns
+from benchmark_lib import hooks as benchmark_hooks
+from benchmark_lib.hooks import cases_in_turns, format_ns, markdown_table, problem_of, run_in_turns
 
 
 @pytest.mark.parametrize(("ns", "text"), [(185.4, "185 ns"), (7980, "7.98 µs"), (2_900_000, "2.9 ms")])

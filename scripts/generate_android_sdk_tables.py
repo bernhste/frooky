@@ -19,7 +19,7 @@ import re
 import sys
 from pathlib import Path
 
-from _native_functions import REPOSITORY, Toolchain, generate_known_functions, write_or_check
+from sdk_tables_lib._native_functions import REPOSITORY, Toolchain, generate_known_functions, write_or_check
 
 SCRIPT = Path(__file__).name
 OUTPUT = REPOSITORY / "frooky" / "agent" / "src" / "android" / "androidKnownFunctions.ts"

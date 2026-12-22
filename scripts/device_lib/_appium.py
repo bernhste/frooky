@@ -11,9 +11,9 @@ import urllib.request
 from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
-from _device import Device, package_id, target_apps, with_port
-from _frida_gadget import GADGET_PORT_TIMEOUT, frida_gadget_bundle_id, wait_for_frida_gadget, wait_for_tcp_closed
-from _ios_host_discovery import IOS_DISCOVERY_DEFAULT_PORT, detect_installed_appium_drivers
+from device_lib._device import Device, package_id, target_apps, with_port
+from device_lib._frida_gadget import GADGET_PORT_TIMEOUT, frida_gadget_bundle_id, wait_for_frida_gadget, wait_for_tcp_closed
+from device_lib._ios_host_discovery import IOS_DISCOVERY_DEFAULT_PORT, detect_installed_appium_drivers
 
 if TYPE_CHECKING:
     from appium.options.common.base import AppiumOptions

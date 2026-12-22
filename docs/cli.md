@@ -2,9 +2,10 @@
 
 ```bash
 frooky [device] <app> [options] <hook file>...
+frooky --validate <hook file>...
 ```
 
-frooky takes the same arguments as Frida to choose the device and the app, and any number of hook files.
+frooky takes the same short options as Frida to choose the device and the app, and any number of hook files. `frooky -h` shows the options in the groups below.
 
 <!-- TOC -->
 
@@ -21,24 +22,32 @@ frooky takes the same arguments as Frida to choose the device and the app, and a
 
 ## Options
 
+**Hook files:**
+
+| Option           | Description                                                                                                      |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `<hook file>...` | One or more [hook files](./hook-files.md)                                                                        |
+| `-w`, `--watch`  | Apply changes of the hook files while the app runs, see [Watch Mode](#watch-mode)                                |
+| `--validate`     | Check the hook files and exit, without a device and an app, see [File Structure](./hook-files.md#file-structure) |
+
 **App**, exactly one of:
 
-| Option            | Description                                                                                                   |
-| ----------------- | ------------------------------------------------------------------------------------------------------------- |
-| `-f <identifier>` | Spawn the app, so that its startup is recorded, see [Early Hooking](./startup-and-stability.md#early-hooking) |
-| `-N <identifier>` | Attach to the running app with this package name or bundle ID                                                 |
-| `-n <name>`       | Attach to the process with this name                                                                          |
-| `-p <pid>`        | Attach to the process with this ID                                                                            |
-| `-F`              | Attach to the frontmost app                                                                                   |
+| Option                                   | Description                                                                                                   |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `-f`, `--spawn <identifier>`             | Spawn the app, so that its startup is recorded, see [Early Hooking](./startup-and-stability.md#early-hooking) |
+| `-N`, `--attach-identifier <identifier>` | Attach to the running app with this package name or bundle ID                                                 |
+| `-n`, `--attach-name <name>`             | Attach to the process with this name                                                                          |
+| `-p`, `--attach-pid <pid>`               | Attach to the process with this ID                                                                            |
+| `-F`, `--attach-frontmost`               | Attach to the frontmost app                                                                                   |
 
-**Device:**
+**Device**, at most one of `-U`, `-D`, `-H` and `-R`:
 
 | Option                                    | Description                                                                              |
 | ----------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `-U`                                      | USB device or emulator. Asks which one if several are attached                           |
-| `-D <id>`                                 | Device with this ID, e.g. the adb serial `emulator-5554`                                 |
-| `-H <host:port>`                          | Remote `frida-server` or Frida Gadget, see [Security](./security.md#remote-frida-server) |
-| `-R`                                      | Remote `frida-server` on the default address                                             |
+| `-U`, `--usb`                             | USB device or emulator. Asks which one if several are attached                           |
+| `-D`, `-s`, `--device <id>`               | Device with this ID, e.g. the adb serial `emulator-5554`                                 |
+| `-H`, `--host <host:port>`                | Remote `frida-server` or Frida Gadget, see [Security](./security.md#remote-frida-server) |
+| `-R`, `--remote`                          | Remote `frida-server` on the default address                                             |
 | `--token <token>`, `--certificate <file>` | Authentication and TLS, only with `-H`                                                   |
 | None                                      | The local device, e.g. apps in the [iOS Simulator](./ios.md#ios-simulator) on a Mac      |
 
@@ -46,28 +55,28 @@ frooky takes the same arguments as Frida to choose the device and the app, and a
 
 | Option                    | Description                                                                                          |
 | ------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `-o <path>`               | Output file. Default: `output.ndjson` (`output.json` with `--format json`), overwritten on every run |
-| `-e`, `--print-events`    | Also print the events to the terminal                                                                |
+| `-o`, `--output <path>`   | Output file. Default: `output.ndjson` (`output.json` with `--format json`), overwritten on every run |
 | `--format <ndjson\|json>` | One event per line (default), or one readable JSON array                                             |
+| `-e`, `--print-events`    | Also print the events to the terminal                                                                |
 | `-m`, `--minimal`         | Only the events, with their essential fields                                                         |
 | `--keep-empty-fields`     | Keep empty fields. Not together with `--minimal`                                                     |
 | `--frida-types`           | Write Java types in the [syntax of Frida](./java-hook-declaration.md#frida-syntax)                   |
 
 **Agent:**
 
-| Option                | Description                                                                              |
-| --------------------- | ---------------------------------------------------------------------------------------- |
-| `-w`, `--watch`       | Apply changes of the hook files while the app runs, see [Watch Mode](#watch-mode)        |
-| `-l <script>`         | Load a Frida script before the hooks, see [Custom Scripts](#custom-scripts)              |
-| `--runtime <qjs\|v8>` | JavaScript runtime, see [QuickJS or V8](#javascript-runtime-quickjs-or-v8)               |
-| `-v`, `--verbose`     | Info logs, and [why the session ended](./startup-and-stability.md#why-the-session-ended) |
-| `-vv`, `-v -v`        | Debug logs as well, e.g. the picked decoders                                             |
+| Option                  | Description                                                                 |
+| ----------------------- | --------------------------------------------------------------------------- |
+| `-l`, `--load <script>` | Load a Frida script before the hooks, see [Custom Scripts](#custom-scripts) |
+| `--runtime <qjs\|v8>`   | JavaScript runtime, see [QuickJS or V8](#javascript-runtime-quickjs-or-v8)  |
 
-**Check only**, without a device and an app:
+**General:**
 
-| Option       | Description                                                                         |
-| ------------ | ----------------------------------------------------------------------------------- |
-| `--validate` | Check the hook files and exit, see [File Structure](./hook-files.md#file-structure) |
+| Option            | Description                                                                              |
+| ----------------- | ---------------------------------------------------------------------------------------- |
+| `-v`, `--verbose` | Info logs, and [why the session ended](./startup-and-stability.md#why-the-session-ended) |
+| `-vv`, `-v -v`    | Debug logs as well, e.g. the picked decoders                                             |
+| `-h`, `--help`    | Show the options                                                                         |
+| `--version`       | Show the version of frooky                                                               |
 
 ## While frooky Runs
 

@@ -511,16 +511,16 @@ These tests don't cover every app: hooks on some functions are risky in any case
 The scripts need the target apps and a checkout of the repository, see [Development](../develop.md#benchmarks). One of them alone, on one device:
 
 ```bash
-uv run scripts/benchmark_hooks.py -d <id>             # Hook Execution
-uv run scripts/benchmark_load.py -d <id>              # Event Throughput
-uv run scripts/benchmark_install.py -d <id>           # Hook Installation
-uv run scripts/benchmark_startup.py -d <id>           # Start and Attach, Memory
-uv run scripts/benchmark_load.py -d <id> --stress     # Stability
-uv run scripts/stress_startup.py -d <id>              # Stability
+uv run scripts/benchmark.py hooks -d <id>             # Hook Execution
+uv run scripts/benchmark.py load -d <id>              # Event Throughput
+uv run scripts/benchmark.py install -d <id>           # Hook Installation
+uv run scripts/benchmark.py startup -d <id>           # Start and Attach, Memory
+uv run scripts/benchmark.py load -d <id> --stress     # Stability
+uv run scripts/benchmark.py stress -d <id>              # Stability
 ```
 
-A run of `benchmark_hooks.py` calls the hook for about 60 ms and is the average of its calls. All of them on all devices, with the number of runs of this page, also updates this page:
+A run of `benchmark.py hooks` calls the hook for about 60 ms and is the average of its calls. All of them on all devices, with the number of runs of this page, also updates this page:
 
 ```bash
-uv run scripts/generate_benchmark_tables.py --measure results
+uv run scripts/benchmark.py tables --measure results
 ```

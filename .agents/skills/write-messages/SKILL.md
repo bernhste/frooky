@@ -41,7 +41,7 @@ Time per hooked call in µs, before and now:
 
 "Same" is a difference of up to about 7%, which is normal between two runs.
 
-Measured with `scripts/benchmark_hooks.py`: the median of 5 rounds of calls in a loop on one thread, with QuickJS and Frida 17.32.1.
+Measured with `scripts/benchmark.py hooks`: the median of 5 rounds of calls in a loop on one thread, with QuickJS and Frida 17.32.1.
 ```
 
 - **One table per platform** (`#### iOS 27.3`, `#### Android 16 emulators`), and in it three columns per device: `<device>, before (<unit>)`, `Now (<unit>)`, `Gain`. A commit message has no headings: name the platform in the line above the table.

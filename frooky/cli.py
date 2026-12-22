@@ -8,101 +8,92 @@ from pathlib import Path
 from . import __version__
 from .runner.options import RunnerOptions
 
+USAGE = """%(prog)s [options] (-f APP | -N APP | -n NAME | -p PID | -F) HOOK_FILE [HOOK_FILE ...]
+       %(prog)s --validate HOOK_FILE [HOOK_FILE ...]"""
 
-def _add_common_args(parser: argparse.ArgumentParser, require_target: bool) -> None:
-    device_group = parser.add_argument_group("device selection")
-    device_group.add_argument("-D", "-s", "--device", metavar="ID", help="Connect to device with the given ID, e.g. the adb serial `emulator-5554`")
-    device_group.add_argument("-U", "--usb", action="store_true", help="Connect to USB device; asks which one if several are attached")
-    device_group.add_argument("-R", "--remote", action="store_true", help="Connect to remote frida-server")
-    device_group.add_argument("-H", "--host", metavar="HOST", help="Connect to remote frida-server on HOST")
-    device_group.add_argument("--certificate", metavar="CERTIFICATE", help="Certificate used for secure communication with frida-server (with -H)")
-    device_group.add_argument("--token", metavar="TOKEN", help="Authentication token for the frida-server on HOST (with -H), see frida-server's --token")
+EPILOG = """examples:
+  frooky -U -f com.example.app hooks.yaml          record from the start of the app
+  frooky -U -N com.example.app -w -e hooks.yaml    attach, print events, apply edits live
+  frooky --validate hooks/*.yaml                   check hook files without a device
 
-    agent_options = parser.add_argument_group("frooky agent options")
-    agent_options.add_argument(
-        "-v",
-        "--verbose",
-        action="count",
-        default=0,
-        help="-v: also show info logs from the frooky agent: its phases, hook file parsing and hook resolving, and why the session ended if the app terminates. -vv: also debug logs, e.g. hook file contents and resolved decoders, and the details of a lost session (warnings and errors are always shown).",
-    )
-    agent_options.add_argument(
-        "--runtime",
-        choices=["qjs", "v8"],
-        help="JavaScript runtime for the frooky agent and the -l scripts (default: qjs)",
-    )
+Docs: https://github.com/frooky-org/frooky/blob/main/docs/cli.md"""
 
-    script_options = parser.add_argument_group("script options")
-    script_options.add_argument(
-        "-l",
-        "--load",
-        metavar="SCRIPT",
-        dest="user_scripts",
-        action="append",
-        default=[],
-        help="Load SCRIPT before the frooky agent is run (can be specified multiple times)",
-    )
 
-    target_group = parser.add_mutually_exclusive_group(required=require_target)
-    target_group.add_argument("-F", "--attach-frontmost", action="store_true", help="Attach to frontmost application")
-    target_group.add_argument("-n", "--attach-name", metavar="NAME", help="Attach to NAME")
-    target_group.add_argument("-N", "--attach-identifier", metavar="IDENTIFIER", help="Attach to IDENTIFIER")
-    target_group.add_argument("-p", "--attach-pid", metavar="PID", type=int, help="Attach to PID")
-    target_group.add_argument("-f", "--file", dest="spawn", metavar="TARGET", help="spawn TARGET")
+def _help_formatter(prog: str) -> argparse.HelpFormatter:
+    # The default column of the descriptions is too narrow for `-N, --attach-identifier APP`.
+    return argparse.RawDescriptionHelpFormatter(prog, max_help_position=32)
 
-    parser.add_argument("hooks", nargs="+", help="Path(s) to your input hook YAML file(s)")
-    parser.add_argument("--validate", action="store_true", default=False, help="Check the hook files and exit. Needs no device and no app")
-    parser.add_argument("-o", "--output", metavar="PATH", help="File PATH for the frooky event log, see --format (default: output.ndjson, or output.json with --format json)")
-    parser.add_argument("-e", "--print-events", action="store_true", default=False, help="Print the captured events to the terminal")
-    event_fields = parser.add_mutually_exclusive_group()
-    event_fields.add_argument(
-        "-m",
-        "--minimal",
-        action="store_true",
-        default=False,
-        help="Write only the essential fields of each event to the JSON output: the hooked function, its arguments, return value, exception and stack trace",
-    )
-    event_fields.add_argument(
-        "--keep-empty-fields",
-        action="store_true",
-        default=False,
-        help="Keep empty fields (argsIn, argsOut, void returnValue, empty stackTrace) in the JSON output",
-    )
-    parser.add_argument(
-        "--frida-types",
-        action="store_true",
-        default=False,
-        help="Write Java types and classes in events and log messages in the syntax of Frida (`[B`, `Outer$Inner`) instead of as in Java (`byte[]`, `Outer.Inner`)",
-    )
-    parser.add_argument(
-        "--format",
-        dest="output_format",
-        choices=["ndjson", "json"],
-        default="ndjson",
-        help="Format of the output file: ndjson (one event per line) or json (one array of all events, formatted to be readable) (default: ndjson)",
-    )
-    parser.add_argument(
-        "-w",
-        "--watch",
-        action="store_true",
-        default=False,
-        help="Watch the hook files and apply changes while running. Only new or changed hooks are re-hooked.",
-    )
+
+def _add_hook_file_args(parser: argparse.ArgumentParser) -> None:
+    group = parser.add_argument_group("hook files")
+    group.add_argument("hooks", nargs="+", metavar="HOOK_FILE", help="One or more YAML hook files")
+    group.add_argument("-w", "--watch", action="store_true", default=False, help="Apply changes of the hook files while the app runs")
+    group.add_argument("--validate", action="store_true", default=False, help="Check the hook files and exit. Needs no app and no device")
+
+
+def _add_app_args(parser: argparse.ArgumentParser, require_target: bool) -> None:
+    group = parser.add_argument_group("app (exactly one)").add_mutually_exclusive_group(required=require_target)
+    group.add_argument("-f", "--spawn", metavar="APP", help="Start the app with this package name or bundle ID, so that its startup is recorded")
+    group.add_argument("-N", "--attach-identifier", metavar="APP", help="Attach to the running app with this package name or bundle ID")
+    group.add_argument("-n", "--attach-name", metavar="NAME", help="Attach to the process with this name")
+    group.add_argument("-p", "--attach-pid", metavar="PID", type=int, help="Attach to the process with this ID")
+    group.add_argument("-F", "--attach-frontmost", action="store_true", help="Attach to the frontmost app")
+
+
+def _add_device_args(parser: argparse.ArgumentParser) -> None:
+    group = parser.add_argument_group("device (one of -U, -D, -H, -R; default: the local device)")
+    group.add_argument("-U", "--usb", action="store_true", help="USB device or emulator; asks which one if several are attached")
+    group.add_argument("-D", "-s", "--device", metavar="ID", help="Device with this ID, e.g. the adb serial `emulator-5554`")
+    group.add_argument("-H", "--host", metavar="HOST[:PORT]", help="Remote frida-server or Frida Gadget")
+    group.add_argument("-R", "--remote", action="store_true", help="Remote frida-server on the default address")
+    group.add_argument("--certificate", metavar="FILE", help="TLS certificate of the frida-server (with -H)")
+    group.add_argument("--token", metavar="TOKEN", help="Authentication token of the frida-server (with -H)")
+
+
+def _add_output_args(parser: argparse.ArgumentParser) -> None:
+    group = parser.add_argument_group("output")
+    group.add_argument("-o", "--output", metavar="PATH", help="Output file, overwritten on every run (default: output.ndjson, or output.json with --format json)")
+    group.add_argument("--format", dest="output_format", choices=["ndjson", "json"], default="ndjson", help="ndjson: one record per line (default). json: one readable array")
+    group.add_argument("-e", "--print-events", action="store_true", default=False, help="Also print the events to the terminal")
+    event_fields = group.add_mutually_exclusive_group()
+    event_fields.add_argument("-m", "--minimal", action="store_true", default=False, help="Only the events, with their essential fields")
+    event_fields.add_argument("--keep-empty-fields", action="store_true", default=False, help="Keep empty fields, e.g. a void returnValue (not with --minimal)")
+    group.add_argument("--frida-types", action="store_true", default=False, help="Java types as in Frida (`[B`, `Outer$Inner`) instead of as in Java (`byte[]`, `Outer.Inner`)")
+
+
+def _add_agent_args(parser: argparse.ArgumentParser) -> None:
+    group = parser.add_argument_group("agent")
+    group.add_argument("-l", "--load", metavar="SCRIPT", dest="user_scripts", action="append", default=[], help="Load a Frida script before the hooks (can be repeated)")
+    group.add_argument("--runtime", choices=["qjs", "v8"], help="JavaScript runtime of the agent and the -l scripts (default: qjs)")
+
+
+def _add_general_args(parser: argparse.ArgumentParser) -> None:
+    group = parser.add_argument_group("general")
+    group.add_argument("-v", "--verbose", action="count", default=0, help="Info logs: the phases, hook resolving and why the session ended. -vv: debug logs as well")
+    group.add_argument("-h", "--help", action="help", help="Show this help and exit")
+    group.add_argument("--version", action="version", version=f"frooky {__version__}", help="Show the version and exit")
 
 
 def build_parser(require_target: bool = True) -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="frooky", description="Run Frooky hooks using Frida's Python bindings.")
+    parser = argparse.ArgumentParser(
+        prog="frooky",
+        usage=USAGE,
+        description="Record what an Android or iOS app does at runtime, with the hooks of YAML hook files.",
+        epilog=EPILOG,
+        formatter_class=_help_formatter,
+        # -h is added to the group "general", so that no group "options" is left.
+        add_help=False,
+    )
 
     # Only Python 3.14 and later has it.
     parser.suggest_on_error = True  # pyright: ignore[reportAttributeAccessIssue]
 
-    parser.add_argument(
-        "--version",
-        action="version",
-        version=f"frooky {__version__}",
-    )
-
-    _add_common_args(parser, require_target)
+    _add_hook_file_args(parser)
+    _add_app_args(parser, require_target)
+    _add_device_args(parser)
+    _add_output_args(parser)
+    _add_agent_args(parser)
+    _add_general_args(parser)
 
     return parser
 

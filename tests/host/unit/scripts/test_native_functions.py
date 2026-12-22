@@ -4,8 +4,7 @@ from typing import Any
 
 import pytest
 import yaml
-
-from scripts._native_functions import FUNCTIONS_DIR, SPECIFICATIONS, Declarations, decoded_type, functions_of, known_function, render
+from sdk_tables_lib._native_functions import FUNCTIONS_DIR, SPECIFICATIONS, Declarations, decoded_type, functions_of, known_function, render
 
 TYPEDEFS = {
     "mode_t": "__mode_t",

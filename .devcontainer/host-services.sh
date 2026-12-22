@@ -338,7 +338,7 @@ do_start() {
     fi
     if command -v xcrun >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
       spawn ios-discovery 127.0.0.1 "$IOS_DISCOVERY_PORT" \
-        python3 "$REPO_ROOT/scripts/_ios_host_discovery.py" --host 127.0.0.1 --port "$IOS_DISCOVERY_PORT"
+        python3 "$REPO_ROOT/scripts/device_lib/_ios_host_discovery.py" --host 127.0.0.1 --port "$IOS_DISCOVERY_PORT"
     fi
   fi
 

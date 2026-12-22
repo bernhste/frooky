@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Measure how long an app takes to start with frooky, how long until its hooks are ready, and the memory it needs (docs/develop.md)."""
 
 from __future__ import annotations
@@ -18,10 +17,11 @@ from pathlib import Path
 from typing import Any
 
 import frida
-from _appium import appium_restart_app
-from _benchmark import ANDROID_APP, device_table, measure_devices
-from _device import DEFAULT_IOS_BUNDLE_ID, Device
-from _device_selection import add_common_args, add_selection_args, apply_adb_host, ready_appium_url, select_devices
+from device_lib._appium import appium_restart_app
+from device_lib._device import DEFAULT_IOS_BUNDLE_ID, Device
+from device_lib._device_selection import add_common_args, add_selection_args, apply_adb_host, ready_appium_url, select_devices
+
+from benchmark_lib._benchmark import ANDROID_APP, device_table, measure_devices
 
 HOOK_FILES: dict[str, dict[str, str]] = {
     "android": {
@@ -263,7 +263,3 @@ def main() -> int:
     reports = measure_devices(select_devices(args, default_all=False), lambda device: measure_device(device, args), args.output)
     print("\n\n".join(markdown_table(reports, key) for key in TABLES))
     return 1 if any("error" in result for report in reports for result in report["results"]) else 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

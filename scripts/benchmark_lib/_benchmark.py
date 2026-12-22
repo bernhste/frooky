@@ -16,10 +16,11 @@ from pathlib import Path
 from typing import Any
 
 import frida
-from _appium import appium_restart_app
-from _device import AGENT_DIR, DEFAULT_IOS_BUNDLE_ID, Device
-from _device_selection import add_common_args, add_selection_args, apply_adb_host, ready_appium_url, select_devices
-from _performance_rows import DOCUMENTED
+from device_lib._appium import appium_restart_app
+from device_lib._device import AGENT_DIR, DEFAULT_IOS_BUNDLE_ID, ROOT, Device
+from device_lib._device_selection import add_common_args, add_selection_args, apply_adb_host, ready_appium_url, select_devices
+
+from benchmark_lib._performance_rows import DOCUMENTED
 
 ANDROID_APP = "value_passing_native.frooky.target.app"
 APP_START_SECONDS = 3
@@ -136,9 +137,9 @@ def job_of(device: Device, args: argparse.Namespace, bundle: Path) -> dict[str, 
     }
 
 
-def _run_in_worker(script: str, device: Device, job: dict[str, Any]) -> dict[str, Any] | None:
+def _run_in_worker(command: str, device: Device, job: dict[str, Any]) -> dict[str, Any] | None:
     # One process per device, because frida uses one adb server per process.
-    process = subprocess.run([sys.executable, script, "--worker", json.dumps(job)], env=device.env(), stdout=subprocess.PIPE, text=True)
+    process = subprocess.run([sys.executable, str(ROOT / "scripts" / "benchmark.py"), command, "--worker", json.dumps(job)], env=device.env(), stdout=subprocess.PIPE, text=True)
     return json.loads(process.stdout) if process.returncode == 0 else None
 
 
@@ -164,7 +165,7 @@ def by_machine(devices: Iterable[Device]) -> list[list[Device]]:
 
 def write_reports(output: Path | None, reports: list[dict[str, Any]]) -> None:
     if output:
-        # generate_benchmark_tables.py reads the file while the benchmark goes on.
+        # `benchmark.py tables` reads the file while the benchmark goes on.
         unfinished = output.with_suffix(".tmp")
         unfinished.write_text(json.dumps(reports, indent=2) + "\n", encoding="utf-8")
         unfinished.replace(output)
@@ -191,7 +192,7 @@ def measure_devices(devices: list[Device], run: Callable[[Device], dict[str, Any
     return finished_reports()
 
 
-def measure(script: str, args: argparse.Namespace, bundle_name: str = "{platform}", first_reports: Iterable[dict[str, Any]] = (), **job_options: Any) -> tuple[list[dict[str, Any]], bool]:
+def measure(command: str, args: argparse.Namespace, bundle_name: str = "{platform}", first_reports: Iterable[dict[str, Any]] = (), **job_options: Any) -> tuple[list[dict[str, Any]], bool]:
     """The reports of the selected devices, and whether every device has one."""
     apply_adb_host(args.adb_host)
     devices = select_devices(args, default_all=False)
@@ -199,7 +200,7 @@ def measure(script: str, args: argparse.Namespace, bundle_name: str = "{platform
         print("Without the iOS Simulator, where V8 doesn't work", file=sys.stderr)
         devices = [device for device in devices if device.kind != "simulator"]
     bundles = {platform: compile_benchmark(bundle_name.format(platform=platform)) for platform in sorted({device.platform for device in devices})}
-    reports = measure_devices(devices, lambda device: _run_in_worker(script, device, job_of(device, args, bundles[device.platform]) | job_options), args.output, first_reports)
+    reports = measure_devices(devices, lambda device: _run_in_worker(command, device, job_of(device, args, bundles[device.platform]) | job_options), args.output, first_reports)
     return reports, len(reports) == len(devices)
 
 

@@ -7,14 +7,14 @@ import argparse
 import subprocess
 import sys
 
-from _appium import appium_restart_app
-from _device import DEFAULT_ANDROID_PACKAGE_ID, DEFAULT_IOS_BUNDLE_ID, ROOT, Device
-from _device_apps import cmd_delete, cmd_install, ios_build_hint
-from _device_config import DeviceConfigError, load_device_config
-from _device_selection import add_common_args, add_selection_args, apply_adb_host, merge_configured, ready_appium_url, ready_appium_urls, select_devices, split_unreachable
-from _device_tests import cmd_test_agent, cmd_test_integration
-from _devices import discover_devices, probe_configured_devices
-from _ios_host_discovery import GADGET_DEFAULT_PORT
+from device_lib._appium import appium_restart_app
+from device_lib._device import DEFAULT_ANDROID_PACKAGE_ID, DEFAULT_IOS_BUNDLE_ID, ROOT, Device
+from device_lib._device_apps import cmd_delete, cmd_install, ios_build_hint
+from device_lib._device_config import DeviceConfigError, load_device_config
+from device_lib._device_selection import add_common_args, add_selection_args, apply_adb_host, merge_configured, ready_appium_url, ready_appium_urls, select_devices, split_unreachable
+from device_lib._device_tests import cmd_test_agent, cmd_test_integration
+from device_lib._devices import discover_devices, probe_configured_devices
+from device_lib._ios_host_discovery import GADGET_DEFAULT_PORT
 
 
 def cmd_list(args: argparse.Namespace) -> int:
@@ -81,12 +81,12 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     for server, devices in android_by_server.items():
         if server:
             print(f"adb server {server}: {', '.join(f'{d.id} ({d.serial})' for d in devices)}", flush=True)
-        cmd = [sys.executable, str(ROOT / "scripts" / "prepare_android_devices.py")]
+        cmd = [sys.executable, "-m", "device_lib._prepare_android"]
         for device in devices:
             cmd += ["-s", device.serial]
         if args.frida_version:
             cmd += ["--frida-version", args.frida_version]
-        if subprocess.run(cmd, env=devices[0].env()).returncode != 0:
+        if subprocess.run(cmd, env=devices[0].env(), cwd=ROOT / "scripts").returncode != 0:
             ok_all = False
 
     for device in ios_devices:

@@ -3,8 +3,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from _device import ADB_DEFAULT_PORT, DEFAULT_IOS_BUNDLE_ID, ROOT, Device, android_device, with_port
-from _ios_host_discovery import GADGET_DEFAULT_PORT
+from device_lib._device import ADB_DEFAULT_PORT, DEFAULT_IOS_BUNDLE_ID, ROOT, Device, android_device, with_port
+from device_lib._ios_host_discovery import GADGET_DEFAULT_PORT
 
 DEVICE_CONFIG_PATH = ROOT / "frooky-devices.yaml"
 DEVICE_CONFIG_KEYS: dict[str, type] = {"gadget": str, "simulator": bool, "adb": str, "serial": str}

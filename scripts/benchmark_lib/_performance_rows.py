@@ -112,7 +112,7 @@ RESOLVE: dict[str, Rows] = {
     },
 }
 
-# generate_benchmark_tables.py calculates these cases from those of RESOLVE.
+# `benchmark.py tables` calculates these cases from those of RESOLVE.
 INSTALL: Rows = {
     "Native: first hook": "native: first hook",
     "Native: each further hook": "native: further hook",
@@ -239,7 +239,7 @@ IOS_MEMORY: Rows = {
     "`-*` of `NSURL` and `CC*`": "`-*` of `NSURL`, `CC*`",
     "1 Swift method (preview)": "1 Swift method (preview)",
 }
-# generate_benchmark_tables.py counts the cases or starts that passed.
+# `benchmark.py tables` counts the cases or starts that passed.
 STABILITY: Rows = {
     "Load on hooked functions for 5 seconds per case, with 4 threads": "load",
     "Start the app with hundreds of hooks, with and without `installEarly`": "starts",
@@ -250,5 +250,5 @@ def cases_of(*tables: Rows) -> list[str]:
     return [case for rows in tables for cases in rows.values() for case in ((cases,) if isinstance(cases, str) else cases)]
 
 
-# The cases of benchmark_hooks.py and benchmark_install.py that the page shows.
+# The cases of `benchmark.py hooks` and `benchmark.py install` that the page shows.
 DOCUMENTED = {*cases_of(*END_TO_END.values(), *RESOLVE.values(), *FILTERS.values(), *DECODING.values(), STACK_TRACES), *UNHOOKED, *(str(case) for rows in INSTALLATION.values() for case, _ in rows.values())}

@@ -30,8 +30,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from _c_enums import enum_constants, option_sets
-from _native_functions import REPOSITORY, Toolchain, generate_known_functions, write_or_check
+from sdk_tables_lib._c_enums import enum_constants, option_sets
+from sdk_tables_lib._native_functions import REPOSITORY, Toolchain, generate_known_functions, write_or_check
 
 SCRIPT = Path(__file__).name
 IOS_DIR = REPOSITORY / "frooky" / "agent" / "src" / "ios"

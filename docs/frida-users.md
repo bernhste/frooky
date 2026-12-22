@@ -14,7 +14,7 @@ frooky's command line and hook files map to what you write in Frida. This page s
 
 ## Command Line
 
-The device and target options are those of `frida`: `-U`, `-D`, `-R`, `-H`, `-f`, `-n`, `-N`, `-p`, `-F`, `-l` and `--runtime`. What is new is the hook files, and where the events go:
+The device and target options are those of `frida`: `-U`, `-D`, `-R`, `-H`, `-f`, `-n`, `-N`, `-p`, `-F`, `-l` and `--runtime`. Only the long form of `-f` differs: `--spawn`, not `--file`. What is new is the hook files, and where the events go:
 
 ```bash
 frida -U -f com.example.app -l hooks.js           # Frida

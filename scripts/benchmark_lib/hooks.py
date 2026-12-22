@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Measure what a hooked call costs, per hook kind and setting, on Android and iOS devices (docs/develop.md)."""
 
 from __future__ import annotations
@@ -12,8 +11,9 @@ from collections.abc import Iterable
 from datetime import date
 from typing import Any
 
-from _benchmark import App, Case, benchmark_parser, device_table, measure, run_as_worker, run_cases
-from _device import ROOT
+from device_lib._device import ROOT
+
+from benchmark_lib._benchmark import App, Case, benchmark_parser, device_table, measure, run_as_worker, run_cases
 
 CASE_TIMEOUT = 90
 FRAMES = re.compile(r"(\d+) frames$")
@@ -149,7 +149,7 @@ def main() -> int:
     if run_as_worker(run_worker):
         return 0
     args = build_parser().parse_args()
-    reports, complete = measure(__file__, args, rounds=args.rounds, round_ms=args.round_ms)
+    reports, complete = measure("hooks", args, rounds=args.rounds, round_ms=args.round_ms)
     print(markdown_table(reports, "Time per call", "wallNs", "µs"))
     print()
     for times, title in PARTS.items():
@@ -157,7 +157,3 @@ def main() -> int:
         print()
     print(markdown_table(reports, "First call on a thread", "firstCallNs", "µs"))
     return 0 if complete else 1
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

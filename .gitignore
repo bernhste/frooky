@@ -2,7 +2,7 @@
 output.json
 *.jsonl
 
-# Files of scripts/generate_benchmark_tables.py --measure results
+# Files of scripts/benchmark.py tables --measure results
 /results/
 
 # Python bytecode

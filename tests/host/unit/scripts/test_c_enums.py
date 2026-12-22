@@ -5,10 +5,9 @@ import shutil
 from pathlib import Path
 
 import pytest
-
-from scripts import _c_enums
-from scripts._c_enums import enum_constants, enumerators, option_sets
-from scripts._native_functions import Toolchain
+from sdk_tables_lib import _c_enums
+from sdk_tables_lib._c_enums import enum_constants, enumerators, option_sets
+from sdk_tables_lib._native_functions import Toolchain
 
 MACROS = """
 #define NS_ENUM(type, name) enum name : type name; enum name : type
@@ -53,7 +52,7 @@ def test_enumerators_reads_the_names_of_the_constants_of_each_enum() -> None:
 
 def test_enum_changes_lists_what_an_existing_hook_file_would_notice(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.syspath_prepend(str(Path(_c_enums.__file__).parent))
-    from scripts.generate_ios_sdk_tables import enum_changes, render_enums
+    from generate_ios_sdk_tables import enum_changes, render_enums
 
     old = {"Access": {"TouchID": 2, "Passcode": 16}, "Mode": {"A": 0, "B": 1}, "Old": {"OldA": 0}, "Same": {"S": 1}}
     new = {"Access": {"Biometry": 2, "TouchID": 2}, "Mode": {"A": 0, "B": 5, "C": 6}, "Same": {"S": 1, "T": 2}, "New": {"N": 0}}

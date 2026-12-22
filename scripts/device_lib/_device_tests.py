@@ -7,12 +7,12 @@ import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-from _appium import appium_restart_app, ios_wda_platform_version
-from _device import AGENT_DIR, DEFAULT_ANDROID_PACKAGE_ID, DEFAULT_IOS_BUNDLE_ID, ROOT, Device, parse_host_port, wda_url
-from _device_apps import android_installed_apps
-from _device_selection import apply_adb_host, check_reachable, ready_appium_url, ready_appium_urls, select_devices
-from _frida_gadget import frida_gadget_bundle_id
-from _ios_host_discovery import GADGET_DEFAULT_PORT
+from device_lib._appium import appium_restart_app, ios_wda_platform_version
+from device_lib._device import AGENT_DIR, DEFAULT_ANDROID_PACKAGE_ID, DEFAULT_IOS_BUNDLE_ID, ROOT, Device, parse_host_port, wda_url
+from device_lib._device_apps import android_installed_apps
+from device_lib._device_selection import apply_adb_host, check_reachable, ready_appium_url, ready_appium_urls, select_devices
+from device_lib._frida_gadget import frida_gadget_bundle_id
+from device_lib._ios_host_discovery import GADGET_DEFAULT_PORT
 
 INTEGRATION_TESTS_DIR = ROOT / "tests" / "host" / "integration"
 APPIUM_BASE_SYSTEM_PORT = 8210

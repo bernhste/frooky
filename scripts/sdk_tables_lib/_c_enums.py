@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from _native_functions import Toolchain
+    from sdk_tables_lib._native_functions import Toolchain
 
 CONSTANT_PREFIX = "frooky_enum_constant_"
 COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Fill the numbers of the performance pages in docs/ from the -o files of the benchmark scripts, or run them all first (docs/develop.md)."""
 
 from __future__ import annotations
@@ -18,12 +17,13 @@ from itertools import zip_longest
 from pathlib import Path
 from typing import Any
 
-from _device import AGENT_DIR, ROOT
-from _performance_charts import CHARTS, Chart, draw_chart, read_totals
-from _performance_rows import ANDROID_START, ATTACH, BANDWIDTH, DECODING, END_TO_END, FILTERS, INSTALL, INSTALLATION, IOS_MEMORY, RESOLVE, STABILITY, STACK_TRACES, WAIT, Rows
-from _performance_sentences import HOOKED, Data, Sentence, ms_per_further_hook, sentences
-from benchmark_hooks import problem_of
-from benchmark_load import rate, stress_failure
+from device_lib._device import AGENT_DIR, ROOT
+
+from benchmark_lib._performance_charts import CHARTS, Chart, draw_chart, read_totals
+from benchmark_lib._performance_rows import ANDROID_START, ATTACH, BANDWIDTH, DECODING, END_TO_END, FILTERS, INSTALL, INSTALLATION, IOS_MEMORY, RESOLVE, STABILITY, STACK_TRACES, WAIT, Rows
+from benchmark_lib._performance_sentences import HOOKED, Data, Sentence, ms_per_further_hook, sentences
+from benchmark_lib.hooks import problem_of
+from benchmark_lib.load import rate, stress_failure
 
 PAGES = (ROOT / "docs" / "performance.md", ROOT / "docs" / "under-the-hood" / "performance.md")
 # The pages are filled as one text, as each table, chart and sentence is on only one of them.
@@ -31,12 +31,12 @@ PAGE_BREAK = "\n\f\n"
 ARCHITECTURES = {"x64": "x86_64", "arm64": "ARM64"}
 # The files of --measure and the commands that write them, in the order in which they run.
 BENCHMARKS = {
-    "hooks": ["benchmark_hooks.py", "--documented", "--rounds", "9"],
-    "install": ["benchmark_install.py", "--documented", "--rounds", "7"],
-    "load": ["benchmark_load.py", "--rounds", "3", "--duration-ms", "5000"],
-    "startup": ["benchmark_startup.py"],
-    "stress": ["benchmark_load.py", "--stress"],
-    "stress-startup": ["stress_startup.py", "--platform", "android"],
+    "hooks": ["hooks", "--documented", "--rounds", "9"],
+    "install": ["install", "--documented", "--rounds", "7"],
+    "load": ["load", "--rounds", "3", "--duration-ms", "5000"],
+    "startup": ["startup"],
+    "stress": ["load", "--stress"],
+    "stress-startup": ["stress", "--platform", "android"],
 }
 NOT_MEASURED = "…"
 NO_CASE = "-"
@@ -112,13 +112,13 @@ def stack_rows(cases: dict[str, dict[str, Any]]) -> None:
 def device_of(title: str, environment: dict[str, Any]) -> Device:
     if version := re.search(r"Android (\d+)", title):
         if "arch" not in environment:
-            raise PageError(f"the architecture of {title} is only in the results of benchmark_hooks.py: add them")
+            raise PageError(f"the architecture of {title} is only in the results of `benchmark.py hooks`: add them")
         return Device(f"A{version[1]} {ARCHITECTURES[environment['arch']]}", True, environment)
     return Device("iOS Simulator" if "simulator/" in title else "iPhone", False, environment)
 
 
 def installs_per_hook(install: Data) -> Data:
-    """The cases of the tables INSTALL and WAIT, which put several cases of benchmark_install.py together."""
+    """The cases of the tables INSTALL and WAIT, which put several cases of `benchmark.py install` together."""
     combined: Data = defaultdict(dict)
     for device_id, cases in install.items():
         for kind, (hooked, _) in HOOKED.items():
@@ -417,14 +417,14 @@ def measure(directory: Path, only: list[str] | None, update: Callable[[list[Path
     directory.mkdir(parents=True, exist_ok=True)
     files = {name: directory / f"{name}.json" for name in BENCHMARKS}
     for name in only or BENCHMARKS:
-        script, *options = BENCHMARKS[name]
+        command, *options = BENCHMARKS[name]
         file, unfinished = files[name], directory / f"{name}.unfinished.json"
         if file.exists() and not only:
             print(f"Not measured again, as the file exists: {file}")
             continue
         unfinished.unlink(missing_ok=True)
-        print(f"Running {script} {' '.join(options)}", flush=True)
-        process = subprocess.Popen([sys.executable, str(ROOT / "scripts" / script), "-a", *options, "-o", str(unfinished)], cwd=ROOT)
+        print(f"Running benchmark.py {command} {' '.join(options)}", flush=True)
+        process = subprocess.Popen([sys.executable, str(ROOT / "scripts" / "benchmark.py"), command, "-a", *options, "-o", str(unfinished)], cwd=ROOT)
         others = [other for other in files.values() if other != file and other.exists()]
         last_change = None
         while True:
@@ -437,7 +437,7 @@ def measure(directory: Path, only: list[str] | None, update: Callable[[list[Path
                 break
             time.sleep(FILE_CHECK_SECONDS)
         if exit_code:
-            print(f"{script} reported a failure, see above", file=sys.stderr, flush=True)
+            print(f"benchmark.py {command} reported a failure, see above", file=sys.stderr, flush=True)
         if unfinished.exists():
             unfinished.replace(file)
 
@@ -480,7 +480,3 @@ def main() -> int:
         raise SystemExit(f"The performance pages are unchanged: {error}") from None
     print("Check by hand: the text that compares or explains the numbers, and the devices and machines in Test Environment.")
     return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

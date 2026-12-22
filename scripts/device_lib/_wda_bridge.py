@@ -54,7 +54,7 @@ class _BridgeHandler(BaseHTTPRequestHandler):
             if script in ("mobile: terminateApp", "mobile: activateApp"):
                 action = "terminate" if script == "mobile: terminateApp" else "activate"
                 return self._wda("POST", f"/session/{session}/wda/apps/{action}", {"bundleId": args[0].get("bundleId")})
-            return _error(404, "unknown command", f"scripts/_wda_bridge.py doesn't support the script '{script}'")
+            return _error(404, "unknown command", f"scripts/device_lib/_wda_bridge.py doesn't support the script '{script}'")
         return self._wda(self.command, path, body)
 
     def _wda(self, method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, Any]:

@@ -6,7 +6,7 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from _performance_rows import END_TO_END, INSTALLATION, Rows
+from benchmark_lib._performance_rows import END_TO_END, INSTALLATION, Rows
 
 # Two devices next to each other. They are named like the columns of the tables.
 ANDROID = ("A15 x86_64", "A16 ARM64")

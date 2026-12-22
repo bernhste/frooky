@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Start an Android app with frooky again and again, with many hooks, and check that it always starts (docs/develop.md)."""
 
 from __future__ import annotations
@@ -12,9 +11,10 @@ import time
 from pathlib import Path
 from typing import Any
 
-from _benchmark import ANDROID_APP, measure_devices
-from _device import Device
-from _device_selection import add_common_args, add_selection_args, apply_adb_host, select_devices
+from device_lib._device import Device
+from device_lib._device_selection import add_common_args, add_selection_args, apply_adb_host, select_devices
+
+from benchmark_lib._benchmark import ANDROID_APP, measure_devices
 
 START_TIMEOUT = 40
 STOP_TIMEOUT = 30
@@ -122,7 +122,3 @@ def main() -> int:
         return 1
     reports = measure_devices(devices, lambda device: stress(device, args.starts), args.output)
     return 1 if any(result["passed"] < result["starts"] for report in reports for result in report["results"]) else 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

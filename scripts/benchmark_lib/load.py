@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Measure how many events per second frooky records, sends and writes to its output file, on Android and iOS devices (docs/develop.md)."""
 
 from __future__ import annotations
@@ -16,14 +15,14 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
-from _benchmark import App, AppHangs, benchmark_parser, device_table, measure, run_as_worker, run_cases, write_reports
 from rich.console import Console
 
+from benchmark_lib._benchmark import App, AppHangs, benchmark_parser, device_table, measure, run_as_worker, run_cases, write_reports
 from frooky.runner.feed import Feed
 from frooky.runner.messages import create_message_handler
 from frooky.runner.output import OutputWriter
 
-# Case of benchmark_hooks.py and the number of threads that call the hook as often as they can. Native hooks take the least
+# Case of `benchmark.py hooks` and the number of threads that call the hook as often as they can. Native hooks take the least
 # time per call, so they give the most events.
 LOADS = [("native: hook with an int", 1), ("native: hook with a string of 1000 bytes", 1), ("native: hook with an int", 4)]
 CASE_TIMEOUT = 90
@@ -287,7 +286,7 @@ def main() -> int:
     if args.host_only:
         write_reports(args.output, host)
         return 0
-    reports, complete = measure(__file__, args, first_reports=host, stress=args.stress, rounds=args.rounds, round_ms=args.duration_ms or (STRESS_LOAD_MS if args.stress else LOAD_MS))
+    reports, complete = measure("load", args, first_reports=host, stress=args.stress, rounds=args.rounds, round_ms=args.duration_ms or (STRESS_LOAD_MS if args.stress else LOAD_MS))
     if not args.stress:
         for title in TABLES:
             print("\n" + markdown_table(reports, title))
@@ -295,7 +294,3 @@ def main() -> int:
     if args.stress or failures:
         print(f"\n{len(failures)} of {sum(len(report['results']) for report in reports)} cases failed" + "".join(f"\n- {failure}" for failure in failures))
     return 0 if complete and not failures else 1
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

@@ -20,17 +20,19 @@ SCRIPTS = Path(__file__).resolve().parents[4] / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
-import _appium  # noqa: E402
-import _device  # noqa: E402
-import _device_apps  # noqa: E402
-import _device_config  # noqa: E402
-import _device_selection  # noqa: E402
-import _device_tests  # noqa: E402
-import _devices  # noqa: E402
-import _frida_gadget  # noqa: E402
-import _ios_host_discovery  # noqa: E402
-import _wda_bridge  # noqa: E402
 import devices as devices_cli  # noqa: E402
+from device_lib import (  # noqa: E402
+    _appium,
+    _device,
+    _device_apps,
+    _device_config,
+    _device_selection,
+    _device_tests,
+    _devices,
+    _frida_gadget,
+    _ios_host_discovery,
+    _wda_bridge,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -910,7 +912,7 @@ class TestConfiguredDeviceRuns:
             patch("subprocess.run", return_value=MagicMock(returncode=0)) as run,
         ):
             assert devices_cli.cmd_prepare(parse_args("prepare")) == 0
-        assert [(call.args[0][2:], call.kwargs["env"]["ADB_SERVER_SOCKET"]) for call in run.call_args_list] == [
+        assert [(call.args[0][3:], call.kwargs["env"]["ADB_SERVER_SOCKET"]) for call in run.call_args_list] == [
             (["-s", "emulator-5554", "-s", "emulator-5556"], "tcp:192.0.2.20:5037"),
             (["-s", "R5CT10"], "tcp:192.0.2.20:5038"),
         ]

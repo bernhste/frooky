@@ -153,19 +153,18 @@ uv run scripts/devices.py install --platform ios
 
 All in `scripts/`, run with `uv run scripts/<name>`. `--help` shows all options. `-d <id>` selects a device (`devices.py list` shows the ids), `-a` all of them.
 
-| Script                         | What it does                                                                                                              | Example                                              |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| `format_and_lint.py`           | Runs the static checks (lint, formatting, types, docs) at the same time, with one line per check. `-l` lists them         | `prettier docs`                                      |
-| `target_apps.py`               | Builds the target apps into `tests/target-apps/<platform>/dist/`, cached. Also runs on macOS without `.venv`              | `build -p ios --sdk device --gum-graft`              |
-| `devices.py`                   | Lists devices, prepares Android devices, installs, deletes and restarts target apps, runs agent and integration tests     | `test-integration -d emulator-5554 -k early_hooking` |
-| `prepare_android_devices.py`   | Root, SELinux permissive, and the matching `frida-server`, checked against GitHub's SHA-256. `devices.py prepare` runs it | `-s emulator-5554`                                   |
-| `benchmark_hooks.py`           | Time per hooked call, see [Benchmarks](#benchmarks)                                                                       | `-d emulator-5554 -k callerFilter`                   |
-| `benchmark_install.py`         | Time to search and install hooks, also for each step                                                                      | `-a`                                                 |
-| `benchmark_load.py`            | Events per second and dropped events under load; `--stress` for stability                                                 | `--stress -a`                                        |
-| `benchmark_startup.py`         | Time to start or attach to an app with frooky, and its memory                                                             | `-d emulator-5554 -n 3`                              |
-| `stress_startup.py`            | Starts an Android app 20 times with and without `installEarly`                                                            | `-d emulator-5554 -n 5`                              |
-| `generate_benchmark_tables.py` | Writes the numbers of the performance pages, with `--measure` after running all benchmarks                                | `--measure results`                                  |
-| `generate_*_sdk_tables.py`     | Tables of the Android NDK and the iOS SDK, see [AGENTS.md](../AGENTS.md)                                                  | `--check`                                            |
+| Script                     | What it does                                                                                                                                                                                                        | Example                                              |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `format_and_lint.py`       | Runs the static checks (lint, formatting, types, docs) at the same time, with one line per check. `-l` lists them                                                                                                   | `prettier docs`                                      |
+| `target_apps.py`           | Builds the target apps into `tests/target-apps/<platform>/dist/`, cached. Also runs on macOS without `.venv`                                                                                                        | `build -p ios --sdk device --gum-graft`              |
+| `devices.py`               | Lists devices, prepares Android devices (root, SELinux permissive, and the matching `frida-server`, checked against GitHub's SHA-256), installs, deletes and restarts target apps, runs agent and integration tests | `test-integration -d emulator-5554 -k early_hooking` |
+| `benchmark.py hooks`       | Time per hooked call, see [Benchmarks](#benchmarks)                                                                                                                                                                 | `-d emulator-5554 -k callerFilter`                   |
+| `benchmark.py install`     | Time to search and install hooks, also for each step                                                                                                                                                                | `-a`                                                 |
+| `benchmark.py load`        | Events per second and dropped events under load; `--stress` for stability                                                                                                                                           | `--stress -a`                                        |
+| `benchmark.py startup`     | Time to start or attach to an app with frooky, and its memory                                                                                                                                                       | `-d emulator-5554 -n 3`                              |
+| `benchmark.py stress`      | Starts an Android app 20 times with and without `installEarly`                                                                                                                                                      | `-d emulator-5554 -n 5`                              |
+| `benchmark.py tables`      | Writes the numbers of the performance pages, with `--measure` after running all benchmarks                                                                                                                          | `--measure results`                                  |
+| `generate_*_sdk_tables.py` | Tables of the Android NDK and the iOS SDK, see [AGENTS.md](../AGENTS.md)                                                                                                                                            | `--check`                                            |
 
 Run `prepare` again after an emulator restarts, as `frida-server` doesn't survive it, and when frida reports `unable to connect to remote frida-server`.
 
@@ -191,30 +190,30 @@ a16-arm64: { adb: 192.0.2.20, serial: emulator-5554 } # an adb server, port 5037
 
 Run a benchmark before and after a change to the code it measures, with nothing else running on the machine or the device. Compare only the times of one device.
 
-| Script                 | Measures                                                                                                                                                     | Run it after a change to                           |
+| Command                | Measures                                                                                                                                                     | Run it after a change to                           |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
-| `benchmark_hooks.py`   | Median time per hooked call, and of the first call on a new thread, per hook kind and setting                                                                | Code that runs on every hooked call                |
-| `benchmark_install.py` | Time until all hooks are installed, and the longest time another thread waits for the JavaScript lock. `-k "in steps"` measures each step of an installation | How hooks are searched or installed                |
-| `benchmark_startup.py` | Time until the hooks are ready and until an Android app shows its first screen, and the app's memory                                                         | How the agent loads and starts                     |
-| `benchmark_load.py`    | Events and MB per second in the output file, and dropped events, when the app calls hooks non-stop                                                           | The event queue, the events' text, the output file |
+| `benchmark.py hooks`   | Median time per hooked call, and of the first call on a new thread, per hook kind and setting                                                                | Code that runs on every hooked call                |
+| `benchmark.py install` | Time until all hooks are installed, and the longest time another thread waits for the JavaScript lock. `-k "in steps"` measures each step of an installation | How hooks are searched or installed                |
+| `benchmark.py startup` | Time until the hooks are ready and until an Android app shows its first screen, and the app's memory                                                         | How the agent loads and starts                     |
+| `benchmark.py load`    | Events and MB per second in the output file, and dropped events, when the app calls hooks non-stop                                                           | The event queue, the events' text, the output file |
 
 Each prints Markdown tables, and `-o <file>` writes every measurement as JSON. Show results in the style of the `write-messages` skill.
 
 To update [Performance](./performance.md) and [Additional Performance Measurements](./under-the-hood/performance.md), one command runs the cases of these pages on all devices, one device per machine at a time. Whenever a device is done, it writes its numbers into the pages:
 
 ```bash
-uv run scripts/generate_benchmark_tables.py --measure results
+uv run scripts/benchmark.py tables --measure results
 ```
 
 - **What it writes:** the numbers in the tables, the charts, the number of runs below them, the numbers in the overview and in the text, the versions, and the systems of the devices. Those that need all devices, e.g. the overview, come last.
 - **What it keeps:** everything else, also the numbers of a device that wasn't measured. A failed case shows `…`.
-- **The page comes first:** to add, rename or remove a row, change the page, then `scripts/_performance_rows.py`, and `scripts/_performance_sentences.py` for a sentence with numbers. If the two don't fit together, the script says so and leaves the page as it is.
+- **The page comes first:** to add, rename or remove a row, change the page, then `scripts/benchmark_lib/_performance_rows.py`, and `scripts/benchmark_lib/_performance_sentences.py` for a sentence with numbers. If the two don't fit together, the script says so and leaves the page as it is.
 - **To check by hand:** text that explains or compares numbers, and the devices and machines in the test environment.
 - **The folder** gets one JSON file per benchmark. A file that exists isn't measured again, so the same command goes on after an interruption. Use a new folder for new measurements.
 - **Only some benchmarks:** `--only hooks install` measures these again.
-- **Only some devices:** run the single script with `-d <id>` and `-o <file>`, for the cases of the page with `--documented`, and pass the files: `generate_benchmark_tables.py results/*.json <file>`. If two files have the same case of a device, the last one counts.
+- **Only some devices:** run the single benchmark with `-d <id>` and `-o <file>`, for the cases of the page with `--documented`, and pass the files: `benchmark.py tables results/*.json <file>`. If two files have the same case of a device, the last one counts.
 
-`benchmark_load.py --stress` checks stability instead: for 5 seconds per case, threads call hooked functions while hooks are removed and installed again, frooky stops, libraries load, or a hooked function throws or calls itself. A case passes if the app survives, no call is lost, and no thread waits longer than 2 seconds. Run it on all devices after a change to how hooks are installed, removed or called, for native hooks with `--runtime v8` too.
+`benchmark.py load --stress` checks stability instead: for 5 seconds per case, threads call hooked functions while hooks are removed and installed again, frooky stops, libraries load, or a hooked function throws or calls itself. A case passes if the app survives, no call is lost, and no thread waits longer than 2 seconds. Run it on all devices after a change to how hooks are installed, removed or called, for native hooks with `--runtime v8` too.
 
 ## CI
 

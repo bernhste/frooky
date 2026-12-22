@@ -7,7 +7,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 
-from benchmark_startup import displayed_ms, markdown_table
+from benchmark_lib.startup import displayed_ms, markdown_table
 
 LINE = "12-21 09:51:49.652   602   622 I ActivityTaskManager: Displayed {}/org.owasp.mastestapp.MainActivity for user 0: +{}"
 

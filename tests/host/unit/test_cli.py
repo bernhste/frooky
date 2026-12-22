@@ -32,7 +32,7 @@ class TestArgumentParsing:
             parser.parse_args(["-F"])
 
         assert exc_info.value.code == 2
-        assert "hooks" in capsys.readouterr().err.lower()
+        assert "HOOK_FILE" in capsys.readouterr().err
 
     def test_minimal_valid_args(self):
         parser = build_parser()
@@ -99,11 +99,18 @@ class TestArgumentParsing:
 
         assert args.attach_identifier == "com.example.app"
 
-    def test_spawn_target(self):
-        parser = build_parser()
-        args = parser.parse_args(["-f", "/path/to/app", "hooks.yaml"])
+    @pytest.mark.parametrize("flag", ["-f", "--spawn"])
+    def test_spawn_target(self, flag):
+        args = build_parser().parse_args([flag, "com.example.app", "hooks.yaml"])
 
-        assert args.spawn == "/path/to/app"
+        assert args.spawn == "com.example.app"
+
+    def test_spawn_has_no_file_option(self, capsys):
+        with pytest.raises(SystemExit) as exc_info:
+            build_parser().parse_args(["-F", "--file", "com.example.app", "hooks.yaml"])
+
+        assert exc_info.value.code == 2
+        assert "unrecognized arguments: --file" in capsys.readouterr().err
 
     @pytest.mark.parametrize(("flags", "expected"), [(["-v"], 1), (["--verbose"], 1), (["-vv"], 2), (["-v", "-v"], 2), (["-v", "--verbose"], 2)])
     def test_verbose_flags(self, flags, expected):
@@ -189,6 +196,21 @@ class TestArgumentParsing:
 
         assert exc_info.value.code == 0
         assert "frooky" in capsys.readouterr().out.lower()
+
+    def test_help_lists_every_option_in_a_named_group(self, capsys):
+        with pytest.raises(SystemExit) as exc_info:
+            build_parser().parse_args(["-h"])
+
+        assert exc_info.value.code == 0
+        help_text = capsys.readouterr().out
+        titles = [line.split(" (")[0].rstrip(":") for line in help_text.splitlines() if line.endswith(":") and not line.startswith(" ")]
+        assert titles == ["hook files", "app", "device", "output", "agent", "general", "examples"]
+
+    def test_usage_shows_that_validate_needs_no_app(self):
+        usage = build_parser().format_usage()
+
+        assert "frooky --validate HOOK_FILE" in usage
+        assert "(-f APP | -N APP | -n NAME | -p PID | -F)" in usage
 
     def test_cli_import_does_not_import_runner_or_frida(self):
         cmd = [sys.executable, "-c", "import sys, frooky.cli; assert 'frooky.runner.runner' not in sys.modules; assert 'frida' not in sys.modules"]
