@@ -6,12 +6,12 @@ Hooks are installed once, when frooky starts or when a library loads. That takes
 
 These devices were measured. The charts show four of them, as the other two have similar times:
 
-| Column                 | Device                                  | Processor                     |
-| ---------------------- | --------------------------------------- | ----------------------------- |
-| A15 x86_64, A16 x86_64 | Android Emulator with Android 15 and 16 | AMD Ryzen 9 7950X3D (desktop) |
-| A15 ARM64, A16 ARM64   | Android Emulator with Android 15 and 16 | Apple M1 Pro (MacBook)        |
-| iPhone                 | iPhone 16 without a jailbreak           | Apple A18                     |
-| iOS Simulator          | iOS Simulator                           | Apple M1 Pro (MacBook)        |
+| Column                       | Device                                  | Processor                     |
+| ---------------------------- | --------------------------------------- | ----------------------------- |
+| API 35 x86_64, API 36 x86_64 | Android Emulator with Android 15 and 16 | AMD Ryzen 9 7950X3D (desktop) |
+| API 35 ARM64, API 36 ARM64   | Android Emulator with Android 15 and 16 | Apple M1 Pro (MacBook)        |
+| iPhone                       | iPhone 16 without a jailbreak           | Apple A18                     |
+| iOS Simulator                | iOS Simulator                           | Apple M1 Pro (MacBook)        |
 
 - **Compare the rows of a chart, not the devices:** they are different hardware. No real Android phone was measured, whose times can differ from those of an emulator.
 - **`░` is the time of the rows above, and `█` is what a row adds.** The total is the sum of all added times. `~0` means that a step takes less time than the runs differ.
@@ -54,7 +54,7 @@ The native function takes an `int`, a `struct sockaddr *` and a buffer of 16 byt
 ```text
 Native hook, █ ≈ 4.7 µs
 
-                               A15 x86_64        added (µs) total (µs)   A16 ARM64         added (µs) total (µs)
+                               API 35 x86_64     added (µs) total (µs)   API 36 ARM64      added (µs) total (µs)
 Not hooked                     ▏                                   1.1   ▏                                   1.0
 frooky: simple hook            █                       +3.9        5.0   █                       +6.0        7.0
 + int argument                 ░▏                      +1.7        6.7   ░█                      +2.8        9.8
@@ -87,7 +87,7 @@ The Java method takes an `int`, an `Intent` without extras and a `byte[]` of 16 
 ```text
 Java hook, █ ≈ 10.1 µs
 
-                             A15 x86_64         added (µs) total (µs)   A16 ARM64          added (µs) total (µs)
+                             API 35 x86_64      added (µs) total (µs)   API 36 ARM64       added (µs) total (µs)
 Not hooked                   ▏                                    1.2   ▏                                    1.1
 frooky: simple hook          ██                      +25.1       26.3   ████                    +41.8       42.9
 + int argument               ░░▏                      +1.4       27.7   ░░░░▏                    +3.5       46.4
@@ -148,11 +148,11 @@ The thread of the app only puts the event into a queue. frooky's own thread take
 
 The bandwidth is how much arrives in this file while the app calls a hook as often as it can. Each value shows 1,000 events per second / MB per second:
 
-| Bandwidth                                  | A15 x86_64 (1,000/s, MB/s) | A16 x86_64 (1,000/s, MB/s) | A15 ARM64 (1,000/s, MB/s) | A16 ARM64 (1,000/s, MB/s) | iPhone (1,000/s, MB/s) | iOS Simulator (1,000/s, MB/s) |
-| ------------------------------------------ | -------------------------: | -------------------------: | ------------------------: | ------------------------: | ---------------------: | ----------------------------: |
-| Small events: an `int`                     |                79.3 / 20.8 |                79.5 / 20.9 |               57.6 / 15.0 |               54.8 / 14.3 |            95.7 / 23.9 |                   76.1 / 19.9 |
-| Large events: a text of 1,000 characters   |                18.8 / 23.7 |                18.9 / 23.9 |               13.7 / 17.2 |               12.9 / 16.3 |            22.5 / 28.2 |                   17.1 / 21.6 |
-| Small events from a busy target: 4 threads |                68.7 / 18.0 |                69.5 / 18.3 |               42.6 / 11.1 |               40.9 / 10.7 |            82.2 / 20.5 |                   65.0 / 17.0 |
+| Bandwidth                                  | API 35 x86_64 (1,000/s, MB/s) | API 36 x86_64 (1,000/s, MB/s) | API 35 ARM64 (1,000/s, MB/s) | API 36 ARM64 (1,000/s, MB/s) | iPhone (1,000/s, MB/s) | iOS Simulator (1,000/s, MB/s) |
+| ------------------------------------------ | ----------------------------: | ----------------------------: | ---------------------------: | ---------------------------: | ---------------------: | ----------------------------: |
+| Small events: an `int`                     |                   79.3 / 20.8 |                   79.5 / 20.9 |                  57.6 / 15.0 |                  54.8 / 14.3 |            95.7 / 23.9 |                   76.1 / 19.9 |
+| Large events: a text of 1,000 characters   |                   18.8 / 23.7 |                   18.9 / 23.9 |                  13.7 / 17.2 |                  12.9 / 16.3 |            22.5 / 28.2 |                   17.1 / 21.6 |
+| Small events from a busy target: 4 threads |                   68.7 / 18.0 |                   69.5 / 18.3 |                  42.6 / 11.1 |                  40.9 / 10.7 |            82.2 / 20.5 |                   65.0 / 17.0 |
 
 <sub>The values are medians of 3 runs of 5 seconds each.</sub>
 

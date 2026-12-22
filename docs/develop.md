@@ -80,6 +80,7 @@ uv run scripts/devices.py test-agent -a                    # all devices, from t
 - `test:android` runs the tests of `src/android`, `src/shared`, `src/gum`, `src/native` and `src/FrookyAgent.ts`. The iOS scripts run `src/ios` instead of `src/android`.
 - frida-test takes the device like frida: `-U`, `-D <serial>` or `$FRIDA_DEVICE`, else `$FRIDA_HOST`, else the local device.
 - `-o out.json` writes a report with the file, line and log of each test. A failed comparison shows a diff.
+- `--reporter failures` or `FRIDA_TEST_REPORTER=failures` prints only the failed tests and the summary, instead of one line per test. `devices.py test-agent` sets it when it runs several devices at once, unless the variable is already set.
 
 ### Writing Agent Tests
 

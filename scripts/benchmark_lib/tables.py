@@ -110,10 +110,13 @@ def stack_rows(cases: dict[str, dict[str, Any]]) -> None:
 
 
 def device_of(title: str, environment: dict[str, Any]) -> Device:
-    if version := re.search(r"Android (\d+)", title):
+    if "Android" in title:
+        api_level = re.search(r"API (\d+)", title)
+        if not api_level:
+            raise PageError(f"{title} has no API level")
         if "arch" not in environment:
             raise PageError(f"the architecture of {title} is only in the results of `benchmark.py hooks`: add them")
-        return Device(f"A{version[1]} {ARCHITECTURES[environment['arch']]}", True, environment)
+        return Device(f"API {api_level[1]} {ARCHITECTURES[environment['arch']]}", True, environment)
     return Device("iOS Simulator" if "simulator/" in title else "iPhone", False, environment)
 
 
@@ -356,7 +359,7 @@ def environment_cells(device: Device) -> dict[str, str]:
 
 
 def environment_header(lines: list[str]) -> int:
-    return next(index for index, line in enumerate(lines) if re.match(r"\| +\| A\d+ ", line))
+    return next(index for index, line in enumerate(lines) if re.match(r"\| +\| API \d+ ", line))
 
 
 def page_columns(text: str) -> set[str]:

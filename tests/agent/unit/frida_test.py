@@ -159,7 +159,7 @@ class AgentTestRun:
         with tempfile.TemporaryDirectory() as tmp:
             report = Path(tmp) / "report.json"
             cmd = ["npm", "run", "--silent", "frida-test:android", "--", *args, "-o", str(report), *map(str, files)]
-            process = subprocess.run(cmd, cwd=AGENT_DIR, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
+            process = subprocess.run(cmd, cwd=AGENT_DIR, env={"FRIDA_TEST_REPORTER": "failures", **os.environ}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
             self.output = process.stdout
             if report.exists():
                 for suite in json.loads(report.read_text(encoding="utf8"))["testSuitesResults"]:

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from benchmark_lib._performance_rows import END_TO_END, INSTALLATION, Rows
 
 # Two devices next to each other. They are named like the columns of the tables.
-ANDROID = ("A15 x86_64", "A16 ARM64")
+ANDROID = ("API 35 x86_64", "API 36 ARM64")
 IOS = ("iPhone", "iOS Simulator")
 DEVICES = {"native": (ANDROID, IOS), "java": (ANDROID,), "objective-c": (IOS,), "swift": (IOS,)}
 NOT_ON_IOS = ("+ javaStackTrace",)

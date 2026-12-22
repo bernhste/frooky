@@ -78,7 +78,7 @@ Native hooks on all functions `SSL_*` in `lib*.so` on Android, and `CC*` in `lib
 ```text
 Install native hooks, █ ≈ 12.1 ms
 
-                       A15 x86_64            added (ms) total (ms)   A16 ARM64             added (ms) total (ms)
+                       API 35 x86_64         added (ms) total (ms)   API 36 ARM64          added (ms) total (ms)
 set up once            █                                       6.9   █                                       9.7
 + find the libraries   ░▏                          +2.5        9.4   ░▏                          +4.1       13.8
 + find the functions   ░████                      +50.8       60.2   ░████                      +48.5       62.3
@@ -100,7 +100,7 @@ Java hooks on all methods of the classes `android.security.keystore.*`. For a wi
 ```text
 Install Java hooks, █ ≈ 19.3 ms
 
-                      A15 x86_64            added (ms) total (ms)   A16 ARM64             added (ms) total (ms)
+                      API 35 x86_64         added (ms) total (ms)   API 36 ARM64          added (ms) total (ms)
 set up once           ███                                    64.8   ██████                                112.8
 + find the classes    ░░░████████               +157.4      222.2   ░░░░░░███████████         +211.5      324.3
 + find the methods    ░░░░░░░░░░░█               +22.3      244.5   ░░░░░░░░░░░░░░░░░██        +32.7      357.0
@@ -148,20 +148,20 @@ How long it takes to find what a hook names. For a wildcard, that is all this se
 
 How the time grows with the number of hooks, all declared by their exact names. Each Java, Objective-C and Swift hook belongs to another class or type; the native ones are spread over up to 10 libraries:
 
-| Exact names                            | A15 x86_64 (ms) | A16 x86_64 (ms) | A15 ARM64 (ms) | A16 ARM64 (ms) | iPhone (ms) | iOS Simulator (ms) |
-| -------------------------------------- | --------------: | --------------: | -------------: | -------------: | ----------: | -----------------: |
-| 1 native function                      |             0.8 |             0.6 |            0.9 |            1.1 |         0.2 |                1.4 |
-| 10 native functions of 10 libraries    |             1.6 |             2.3 |            2.7 |            2.7 |         1.0 |                2.4 |
-| 100 native functions of 10 libraries   |             5.8 |             5.9 |            9.8 |            9.1 |         5.1 |                7.7 |
-| 1 Java method                          |             0.5 |             0.5 |            0.6 |            0.6 |           - |                  - |
-| 10 Java methods of 10 classes          |             2.6 |             2.8 |            3.6 |            3.5 |           - |                  - |
-| 100 Java methods of 100 classes        |            15.4 |            15.3 |           24.9 |           24.9 |           - |                  - |
-| 1 Objective-C method                   |               - |               - |              - |              - |        96.8 |               15.3 |
-| 10 Objective-C methods of 10 classes   |               - |               - |              - |              - |       123.1 |               49.1 |
-| 100 Objective-C methods of 100 classes |               - |               - |              - |              - |       262.7 |              275.5 |
-| 1 Swift method (preview)               |               - |               - |              - |              - |       144.4 |              330.1 |
-| 10 Swift methods of 10 types           |               - |               - |              - |              - |       379.6 |              918.8 |
-| 100 Swift methods of 100 types         |               - |               - |              - |              - |      1937.4 |             3317.9 |
+| Exact names                            | API 35 x86_64 (ms) | API 36 x86_64 (ms) | API 35 ARM64 (ms) | API 36 ARM64 (ms) | iPhone (ms) | iOS Simulator (ms) |
+| -------------------------------------- | -----------------: | -----------------: | ----------------: | ----------------: | ----------: | -----------------: |
+| 1 native function                      |                0.8 |                0.6 |               0.9 |               1.1 |         0.2 |                1.4 |
+| 10 native functions of 10 libraries    |                1.6 |                2.3 |               2.7 |               2.7 |         1.0 |                2.4 |
+| 100 native functions of 10 libraries   |                5.8 |                5.9 |               9.8 |               9.1 |         5.1 |                7.7 |
+| 1 Java method                          |                0.5 |                0.5 |               0.6 |               0.6 |           - |                  - |
+| 10 Java methods of 10 classes          |                2.6 |                2.8 |               3.6 |               3.5 |           - |                  - |
+| 100 Java methods of 100 classes        |               15.4 |               15.3 |              24.9 |              24.9 |           - |                  - |
+| 1 Objective-C method                   |                  - |                  - |                 - |                 - |        96.8 |               15.3 |
+| 10 Objective-C methods of 10 classes   |                  - |                  - |                 - |                 - |       123.1 |               49.1 |
+| 100 Objective-C methods of 100 classes |                  - |                  - |                 - |                 - |       262.7 |              275.5 |
+| 1 Swift method (preview)               |                  - |                  - |                 - |                 - |       144.4 |              330.1 |
+| 10 Swift methods of 10 types           |                  - |                  - |                 - |                 - |       379.6 |              918.8 |
+| 100 Swift methods of 100 types         |                  - |                  - |                 - |                 - |      1937.4 |             3317.9 |
 
 <sub>The values are medians of 7 runs. `-` means that the case doesn't exist on this platform.</sub>
 
@@ -169,13 +169,13 @@ How the time grows with the number of hooks, all declared by their exact names. 
 
 How long it takes to resolve a wildcard in one class or library. frooky compares it with the name of each method or function there, and the rows say how many there are. The number can differ between the devices:
 
-| Wildcard in the name                                     | A15 x86_64 (ms) | A16 x86_64 (ms) | A15 ARM64 (ms) | A16 ARM64 (ms) | iPhone (ms) | iOS Simulator (ms) |
-| -------------------------------------------------------- | --------------: | --------------: | -------------: | -------------: | ----------: | -----------------: |
-| Native: `EVP_*` of `libcrypto.so`, 4,706-4,898 functions |             5.7 |             5.7 |            8.5 |            8.6 |           - |                  - |
-| Native: `CC*` of `libcommonCrypto.dylib`, 243 functions  |               - |               - |              - |              - |         2.0 |                3.8 |
-| Java: `*` of `android.content.Intent`, 186-210 methods   |            13.6 |            15.3 |           24.1 |           25.9 |           - |                  - |
-| Objective-C: `-*` of `NSURL`, 1,439-1,447 methods        |               - |               - |              - |              - |       151.6 |               90.8 |
-| Swift: `*` of `Foundation.URL`, 71-80 methods            |               - |               - |              - |              - |       141.1 |              307.2 |
+| Wildcard in the name                                     | API 35 x86_64 (ms) | API 36 x86_64 (ms) | API 35 ARM64 (ms) | API 36 ARM64 (ms) | iPhone (ms) | iOS Simulator (ms) |
+| -------------------------------------------------------- | -----------------: | -----------------: | ----------------: | ----------------: | ----------: | -----------------: |
+| Native: `EVP_*` of `libcrypto.so`, 4,706-4,898 functions |                5.7 |                5.7 |               8.5 |               8.6 |           - |                  - |
+| Native: `CC*` of `libcommonCrypto.dylib`, 243 functions  |                  - |                  - |                 - |                 - |         2.0 |                3.8 |
+| Java: `*` of `android.content.Intent`, 186-210 methods   |               13.6 |               15.3 |              24.1 |              25.9 |           - |                  - |
+| Objective-C: `-*` of `NSURL`, 1,439-1,447 methods        |                  - |                  - |                 - |                 - |       151.6 |               90.8 |
+| Swift: `*` of `Foundation.URL`, 71-80 methods            |                  - |                  - |                 - |                 - |       141.1 |              307.2 |
 
 <sub>The values are medians of 7 runs. `-` means that the case doesn't exist on this platform.</sub>
 
@@ -186,22 +186,22 @@ How long it takes to resolve a wildcard for several classes, types or libraries.
 - **The rows say what it searches:** how many classes, types or libraries match, and how many methods or functions they have together if that name is a wildcard too.
 - **"No match"** is only the first step, and says how many names there are in total.
 
-| Wildcard in the library, class or type                                         | A15 x86_64 (ms) | A16 x86_64 (ms) | A15 ARM64 (ms) | A16 ARM64 (ms) | iPhone (ms) | iOS Simulator (ms) |
-| ------------------------------------------------------------------------------ | --------------: | --------------: | -------------: | -------------: | ----------: | -----------------: |
-| Native: no match, 353-1,438 libraries                                          |             0.9 |             0.8 |            1.1 |            1.2 |         0.7 |                1.9 |
-| Native: 1 function in `lib*.so`, 242-248 libraries                             |             4.9 |             4.6 |            7.2 |            7.4 |           - |                  - |
-| Native: `SSL_*` in `lib*.so`, 242-248 libraries with 82,962-87,571 functions   |            46.0 |            44.9 |           46.2 |           47.0 |           - |                  - |
-| Native: 1 function in `lib*.dylib`, 184-245 libraries                          |               - |               - |              - |              - |         5.3 |                6.9 |
-| Java: no match, 45,779-48,056 classes                                          |           177.3 |           175.9 |          303.4 |          306.7 |           - |                  - |
-| Java: 1 method in `java.security.*`, 76-77 classes                             |           201.6 |           188.9 |          325.4 |          328.9 |           - |                  - |
-| Java: `*` in `android.security.keystore.*`, 35-36 classes with 259-270 methods |           218.0 |           220.7 |          363.7 |          367.5 |           - |                  - |
-| Objective-C: no match, 99,533-108,931 classes                                  |               - |               - |              - |              - |        95.5 |              127.4 |
-| Objective-C: 1 method in `NSURL*`, 52 classes                                  |               - |               - |              - |              - |       100.6 |              132.0 |
-| Objective-C: `-init*` in `NSURL*`, 52 classes with 3,054-3,065 methods         |               - |               - |              - |              - |       112.5 |              147.4 |
-| Objective-C: 1 method of `NSData` with `includeSubclasses`, 49 classes         |               - |               - |              - |              - |        96.1 |               16.0 |
-| Swift: no match, 50,997-57,969 types                                           |               - |               - |              - |              - |        46.8 |               56.2 |
-| Swift: 1 method in `Foundation.URL*`, 30 types                                 |               - |               - |              - |              - |       253.5 |              613.7 |
-| Swift: `*` in `Foundation.URL*`, 30 types with 160-178 methods                 |               - |               - |              - |              - |       252.5 |              621.5 |
+| Wildcard in the library, class or type                                         | API 35 x86_64 (ms) | API 36 x86_64 (ms) | API 35 ARM64 (ms) | API 36 ARM64 (ms) | iPhone (ms) | iOS Simulator (ms) |
+| ------------------------------------------------------------------------------ | -----------------: | -----------------: | ----------------: | ----------------: | ----------: | -----------------: |
+| Native: no match, 353-1,438 libraries                                          |                0.9 |                0.8 |               1.1 |               1.2 |         0.7 |                1.9 |
+| Native: 1 function in `lib*.so`, 242-248 libraries                             |                4.9 |                4.6 |               7.2 |               7.4 |           - |                  - |
+| Native: `SSL_*` in `lib*.so`, 242-248 libraries with 82,962-87,571 functions   |               46.0 |               44.9 |              46.2 |              47.0 |           - |                  - |
+| Native: 1 function in `lib*.dylib`, 184-245 libraries                          |                  - |                  - |                 - |                 - |         5.3 |                6.9 |
+| Java: no match, 45,779-48,056 classes                                          |              177.3 |              175.9 |             303.4 |             306.7 |           - |                  - |
+| Java: 1 method in `java.security.*`, 76-77 classes                             |              201.6 |              188.9 |             325.4 |             328.9 |           - |                  - |
+| Java: `*` in `android.security.keystore.*`, 35-36 classes with 259-270 methods |              218.0 |              220.7 |             363.7 |             367.5 |           - |                  - |
+| Objective-C: no match, 99,533-108,931 classes                                  |                  - |                  - |                 - |                 - |        95.5 |              127.4 |
+| Objective-C: 1 method in `NSURL*`, 52 classes                                  |                  - |                  - |                 - |                 - |       100.6 |              132.0 |
+| Objective-C: `-init*` in `NSURL*`, 52 classes with 3,054-3,065 methods         |                  - |                  - |                 - |                 - |       112.5 |              147.4 |
+| Objective-C: 1 method of `NSData` with `includeSubclasses`, 49 classes         |                  - |                  - |                 - |                 - |        96.1 |               16.0 |
+| Swift: no match, 50,997-57,969 types                                           |                  - |                  - |                 - |                 - |        46.8 |               56.2 |
+| Swift: 1 method in `Foundation.URL*`, 30 types                                 |                  - |                  - |                 - |                 - |       253.5 |              613.7 |
+| Swift: `*` in `Foundation.URL*`, 30 types with 160-178 methods                 |                  - |                  - |                 - |                 - |       252.5 |              621.5 |
 
 <sub>The values are medians of 7 runs. `-` means that the case doesn't exist on this platform.</sub>
 
@@ -211,16 +211,16 @@ How long it takes to choose the decoders and to install the hook, until the func
 
 The time depends mostly on the kind of hook, not on the function or method. The first hook of each kind includes a one-time setup:
 
-| Install the hook                   | A15 x86_64 (ms) | A16 x86_64 (ms) | A15 ARM64 (ms) | A16 ARM64 (ms) | iPhone (ms) | iOS Simulator (ms) |
-| ---------------------------------- | --------------: | --------------: | -------------: | -------------: | ----------: | -----------------: |
-| Native: first hook                 |            5.24 |            5.41 |           8.48 |           9.05 |        0.24 |               7.42 |
-| Native: each further hook          |            0.15 |            0.15 |           0.24 |           0.23 |        0.04 |               0.47 |
-| Java: first hook                   |           46.92 |           35.80 |         109.13 |          92.50 |           - |                  - |
-| Java: each further hook            |            0.17 |            0.16 |           0.15 |           0.22 |           - |                  - |
-| Objective-C: first hook            |               - |               - |              - |              - |        0.82 |               1.85 |
-| Objective-C: each further hook     |               - |               - |              - |              - |        0.07 |               0.21 |
-| Swift (preview): first hook        |               - |               - |              - |              - |       41.22 |              37.65 |
-| Swift (preview): each further hook |               - |               - |              - |              - |        6.07 |               8.16 |
+| Install the hook                   | API 35 x86_64 (ms) | API 36 x86_64 (ms) | API 35 ARM64 (ms) | API 36 ARM64 (ms) | iPhone (ms) | iOS Simulator (ms) |
+| ---------------------------------- | -----------------: | -----------------: | ----------------: | ----------------: | ----------: | -----------------: |
+| Native: first hook                 |               5.24 |               5.41 |              8.48 |              9.05 |        0.24 |               7.42 |
+| Native: each further hook          |               0.15 |               0.15 |              0.24 |              0.23 |        0.04 |               0.47 |
+| Java: first hook                   |              46.92 |              35.80 |            109.13 |             92.50 |           - |                  - |
+| Java: each further hook            |               0.17 |               0.16 |              0.15 |              0.22 |           - |                  - |
+| Objective-C: first hook            |                  - |                  - |                 - |                 - |        0.82 |               1.85 |
+| Objective-C: each further hook     |                  - |                  - |                 - |                 - |        0.07 |               0.21 |
+| Swift (preview): first hook        |                  - |                  - |                 - |                 - |       41.22 |              37.65 |
+| Swift (preview): each further hook |                  - |                  - |                 - |                 - |        6.07 |               8.16 |
 
 <sub>The values are medians of 7 runs. `-` means that the case doesn't exist on this platform.</sub>
 
@@ -230,12 +230,12 @@ Each further hook is the average of 99 hooks with exact names.
 
 While frooky resolves and installs hooks, a thread that calls a hook can wait once. This is the longest wait in all cases of this chapter:
 
-| Longest wait          | A15 x86_64 (ms) | A16 x86_64 (ms) | A15 ARM64 (ms) | A16 ARM64 (ms) | iPhone (ms) | iOS Simulator (ms) |
-| --------------------- | --------------: | --------------: | -------------: | -------------: | ----------: | -----------------: |
-| Native hooks          |             128 |             138 |            195 |            212 |          10 |                 54 |
-| Java hooks            |              48 |              35 |             65 |             58 |           - |                  - |
-| Objective-C hooks     |               - |               - |              - |              - |          97 |                213 |
-| Swift hooks (preview) |               - |               - |              - |              - |         147 |                317 |
+| Longest wait          | API 35 x86_64 (ms) | API 36 x86_64 (ms) | API 35 ARM64 (ms) | API 36 ARM64 (ms) | iPhone (ms) | iOS Simulator (ms) |
+| --------------------- | -----------------: | -----------------: | ----------------: | ----------------: | ----------: | -----------------: |
+| Native hooks          |                128 |                138 |               195 |               212 |          10 |                 54 |
+| Java hooks            |                 48 |                 35 |                65 |                58 |           - |                  - |
+| Objective-C hooks     |                  - |                  - |                 - |                 - |          97 |                213 |
+| Swift hooks (preview) |                  - |                  - |                 - |                 - |         147 |                317 |
 
 <sub>The values are the longest single wait in all 7 runs, not medians. `-` means that the case doesn't exist on this platform.</sub>
 
@@ -259,7 +259,7 @@ Each value shows the time of 1 / 10 / 100 calls on a new thread. The first call 
 
 A `callerFilter` compares who calls:
 
-| `callerFilter`, 1 / 10 / 100 calls |       A15 x86_64 (µs) |       A16 x86_64 (µs) |         A15 ARM64 (µs) |         A16 ARM64 (µs) |           iPhone (µs) |    iOS Simulator (µs) |
+| `callerFilter`, 1 / 10 / 100 calls |    API 35 x86_64 (µs) |    API 36 x86_64 (µs) |      API 35 ARM64 (µs) |      API 36 ARM64 (µs) |           iPhone (µs) |    iOS Simulator (µs) |
 | ---------------------------------- | --------------------: | --------------------: | ---------------------: | ---------------------: | --------------------: | --------------------: |
 | Native: no filter                  | 10.6 /  61.5 /  540.3 | 13.4 /  62.8 /  539.5 |  15.0 /  76.9 /  742.1 |  15.5 /  82.5 /  722.4 |  9.1 /  48.0 /  438.5 |  9.8 /  60.5 /  567.8 |
 | Native: recorded                   | 16.7 /  79.1 /  677.3 | 14.6 /  74.1 /  704.0 |  18.4 /  98.5 /  896.0 |  18.4 / 103.9 /  915.9 |  9.8 /  55.0 /  623.4 | 11.7 /  77.9 /  726.0 |
@@ -284,7 +284,7 @@ A `callerFilter` compares who calls:
 
 An `argFilter` compares the value of a parameter, so frooky has to decode this value first:
 
-| `argFilter`, 1 / 10 / 100 calls |       A15 x86_64 (µs) |       A16 x86_64 (µs) |        A15 ARM64 (µs) |        A16 ARM64 (µs) |           iPhone (µs) |    iOS Simulator (µs) |
+| `argFilter`, 1 / 10 / 100 calls |    API 35 x86_64 (µs) |    API 36 x86_64 (µs) |     API 35 ARM64 (µs) |     API 36 ARM64 (µs) |           iPhone (µs) |    iOS Simulator (µs) |
 | ------------------------------- | --------------------: | --------------------: | --------------------: | --------------------: | --------------------: | --------------------: |
 | Native: no filter               | 10.6 /  61.5 /  540.3 | 13.4 /  62.8 /  539.5 | 15.0 /  76.9 /  742.1 | 15.5 /  82.5 /  722.4 |  9.1 /  48.0 /  438.5 |  9.8 /  60.5 /  567.8 |
 | Native: recorded                | 15.1 /  75.0 /  636.5 | 14.5 /  72.3 /  619.7 | 16.3 /  90.1 /  815.4 | 17.1 /  90.8 /  832.0 |  9.6 /  58.1 /  617.8 | 11.4 /  72.7 /  677.9 |
@@ -311,16 +311,16 @@ How long it takes to read one value and turn it into what the event shows. A ret
 
 Numbers and short texts. The Java texts on this page are passed as an `Object`: for a parameter of the type `String`, Frida already reads the text for the hook.
 
-| Simple value                                | A15 x86_64 (µs) | A16 x86_64 (µs) | A15 ARM64 (µs) | A16 ARM64 (µs) | iPhone (µs) | iOS Simulator (µs) |
-| ------------------------------------------- | --------------: | --------------: | -------------: | -------------: | ----------: | -----------------: |
-| Native: an `int`                            |            0.50 |            0.53 |           0.75 |           0.74 |        0.49 |               0.66 |
-| Native: a `char *` of 16 characters         |            3.65 |            3.77 |           5.27 |           5.27 |        3.49 |               4.68 |
-| Java: an `int`                              |            0.55 |            0.52 |           0.79 |           0.79 |           - |                  - |
-| Java: a `String` of 16 characters           |            4.59 |            4.53 |           6.85 |           6.83 |           - |                  - |
-| Objective-C: an `int`                       |               - |               - |              - |              - |        0.95 |               1.25 |
-| Objective-C: an `NSString` of 16 characters |               - |               - |              - |              - |        2.78 |               3.66 |
-| Swift: an `Int`                             |               - |               - |              - |              - |        0.78 |               0.99 |
-| Swift: a `String` of 16 characters          |               - |               - |              - |              - |        3.54 |               4.57 |
+| Simple value                                | API 35 x86_64 (µs) | API 36 x86_64 (µs) | API 35 ARM64 (µs) | API 36 ARM64 (µs) | iPhone (µs) | iOS Simulator (µs) |
+| ------------------------------------------- | -----------------: | -----------------: | ----------------: | ----------------: | ----------: | -----------------: |
+| Native: an `int`                            |               0.50 |               0.53 |              0.75 |              0.74 |        0.49 |               0.66 |
+| Native: a `char *` of 16 characters         |               3.65 |               3.77 |              5.27 |              5.27 |        3.49 |               4.68 |
+| Java: an `int`                              |               0.55 |               0.52 |              0.79 |              0.79 |           - |                  - |
+| Java: a `String` of 16 characters           |               4.59 |               4.53 |              6.85 |              6.83 |           - |                  - |
+| Objective-C: an `int`                       |                  - |                  - |                 - |                 - |        0.95 |               1.25 |
+| Objective-C: an `NSString` of 16 characters |                  - |                  - |                 - |                 - |        2.78 |               3.66 |
+| Swift: an `Int`                             |                  - |                  - |                 - |                 - |        0.78 |               0.99 |
+| Swift: a `String` of 16 characters          |                  - |                  - |                 - |                 - |        3.54 |               4.57 |
 
 <sub>The values are medians of 9 runs. `-` means that the case doesn't exist on this platform.</sub>
 
@@ -328,13 +328,13 @@ Numbers and short texts. The Java texts on this page are passed as an `Object`: 
 
 frooky reads several fields of one object, or calls its methods:
 
-| Complex object                                        | A15 x86_64 (µs) | A16 x86_64 (µs) | A15 ARM64 (µs) | A16 ARM64 (µs) | iPhone (µs) | iOS Simulator (µs) |
-| ----------------------------------------------------- | --------------: | --------------: | -------------: | -------------: | ----------: | -----------------: |
-| Native: a `struct sockaddr *` with an IPv4 address    |             3.3 |             3.2 |            5.6 |            5.7 |         3.1 |                4.3 |
-| Java: an `Intent` without extras                      |            44.3 |            48.2 |           69.0 |           73.2 |           - |                  - |
-| Java: a `KeyGenParameterSpec`, through its getters    |           367.0 |           354.7 |          430.9 |          443.1 |           - |                  - |
-| Objective-C: an `NSURLRequest`, by its `-description` |               - |               - |              - |              - |         4.8 |                6.4 |
-| Swift: a struct of 4 `Int`                            |               - |               - |              - |              - |        14.4 |               18.1 |
+| Complex object                                        | API 35 x86_64 (µs) | API 36 x86_64 (µs) | API 35 ARM64 (µs) | API 36 ARM64 (µs) | iPhone (µs) | iOS Simulator (µs) |
+| ----------------------------------------------------- | -----------------: | -----------------: | ----------------: | ----------------: | ----------: | -----------------: |
+| Native: a `struct sockaddr *` with an IPv4 address    |                3.3 |                3.2 |               5.6 |               5.7 |         3.1 |                4.3 |
+| Java: an `Intent` without extras                      |               44.3 |               48.2 |              69.0 |              73.2 |           - |                  - |
+| Java: a `KeyGenParameterSpec`, through its getters    |              367.0 |              354.7 |             430.9 |             443.1 |           - |                  - |
+| Objective-C: an `NSURLRequest`, by its `-description` |                  - |                  - |                 - |                 - |         4.8 |                6.4 |
+| Swift: a struct of 4 `Int`                            |                  - |                  - |                 - |                 - |        14.4 |               18.1 |
 
 <sub>The values are medians of 9 runs. `-` means that the case doesn't exist on this platform.</sub>
 
@@ -342,16 +342,16 @@ frooky reads several fields of one object, or calls its methods:
 
 How the time grows with the size, for texts and for lists. The largest values here are as large as the default [limits](../decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values): 1,000 characters and 100 elements.
 
-| Text of 10 / 100 / 1,000 characters |  A15 x86_64 (µs) |  A16 x86_64 (µs) |   A15 ARM64 (µs) |   A16 ARM64 (µs) |      iPhone (µs) | iOS Simulator (µs) |
-| ----------------------------------- | ---------------: | ---------------: | ---------------: | ---------------: | ---------------: | -----------------: |
-| Native: a `char *`                  | 3.6 / 5.7 / 26.0 | 3.5 / 5.5 / 25.1 | 5.1 / 7.9 / 33.6 | 5.1 / 7.8 / 33.6 | 3.4 / 5.2 / 22.9 |   4.5 / 7.2 / 33.8 |
-| Java: a `String`                    | 4.5 / 4.9 /  9.6 | 4.5 / 5.0 / 10.0 | 6.7 / 7.3 / 11.4 | 6.7 / 7.2 / 11.4 |                - |                  - |
-| Objective-C: an `NSString`          |                - |                - |                - |                - | 2.8 / 2.9 /  3.2 |   3.7 / 3.7 /  4.1 |
-| Swift: a `String`                   |                - |                - |                - |                - | 3.5 / 4.3 / 12.4 |   4.3 / 5.5 / 17.0 |
+| Text of 10 / 100 / 1,000 characters | API 35 x86_64 (µs) | API 36 x86_64 (µs) | API 35 ARM64 (µs) | API 36 ARM64 (µs) |      iPhone (µs) | iOS Simulator (µs) |
+| ----------------------------------- | -----------------: | -----------------: | ----------------: | ----------------: | ---------------: | -----------------: |
+| Native: a `char *`                  |   3.6 / 5.7 / 26.0 |   3.5 / 5.5 / 25.1 |  5.1 / 7.9 / 33.6 |  5.1 / 7.8 / 33.6 | 3.4 / 5.2 / 22.9 |   4.5 / 7.2 / 33.8 |
+| Java: a `String`                    |   4.5 / 4.9 /  9.6 |   4.5 / 5.0 / 10.0 |  6.7 / 7.3 / 11.4 |  6.7 / 7.2 / 11.4 |                - |                  - |
+| Objective-C: an `NSString`          |                  - |                  - |                 - |                 - | 2.8 / 2.9 /  3.2 |   3.7 / 3.7 /  4.1 |
+| Swift: a `String`                   |                  - |                  - |                 - |                 - | 3.5 / 4.3 / 12.4 |   4.3 / 5.5 / 17.0 |
 
 <sub>The values are medians of 9 runs. `-` means that the case doesn't exist on this platform.</sub>
 
-| List of 1 / 10 / 100 short texts   |     A15 x86_64 (µs) |     A16 x86_64 (µs) |        A15 ARM64 (µs) |        A16 ARM64 (µs) |        iPhone (µs) | iOS Simulator (µs) |
+| List of 1 / 10 / 100 short texts   |  API 35 x86_64 (µs) |  API 36 x86_64 (µs) |     API 35 ARM64 (µs) |     API 36 ARM64 (µs) |        iPhone (µs) | iOS Simulator (µs) |
 | ---------------------------------- | ------------------: | ------------------: | --------------------: | --------------------: | -----------------: | -----------------: |
 | Native: a `char **` with a `slice` |  4.6 / 33.6 / 321.4 |  4.8 / 33.6 / 309.6 |  6.8 /  50.6 /  469.8 |  6.8 /  49.5 /  471.9 | 4.5 / 30.6 / 290.6 | 5.9 / 40.8 / 389.6 |
 | Java: an `ArrayList`               | 23.5 / 94.1 / 791.2 | 24.8 / 94.7 / 809.9 | 36.1 / 149.7 / 1250.3 | 37.5 / 145.6 / 1212.9 |                  - |                  - |
@@ -364,13 +364,13 @@ How the time grows with the size, for texts and for lists. The largest values he
 
 Lists in lists. With 10 elements per level, 1 / 2 / 3 levels hold 10 / 100 / 1,000 short texts. With 1 element per level, the lists go down to the default `maxDepth` of 10. Native decoders don't nest:
 
-| Nested lists                                                    |   A15 x86_64 (µs) |   A16 x86_64 (µs) |     A15 ARM64 (µs) |     A16 ARM64 (µs) |     iPhone (µs) | iOS Simulator (µs) |
-| --------------------------------------------------------------- | ----------------: | ----------------: | -----------------: | -----------------: | --------------: | -----------------: |
-| Java: `ArrayList`, 10 elements per level, 1 / 2 / 3 levels      | 94 / 1041 / 10304 | 95 / 1100 / 10696 | 150 / 1659 / 16522 | 146 / 1658 / 16696 |               - |                  - |
-| Java: `ArrayList`, 1 element per level, 1 / 5 / 10 levels       | 23 /  148 /   298 | 25 /  151 /   305 |  36 /  239 /   489 |  37 /  233 /   472 |               - |                  - |
-| Objective-C: `NSArray`, 10 elements per level, 1 / 2 / 3 levels |                 - |                 - |                  - |                  - | 32 / 322 / 3349 |    44 / 449 / 4511 |
-| Objective-C: `NSArray`, 1 element per level, 1 / 5 / 10 levels  |                 - |                 - |                  - |                  - |  6 /  17 /   31 |     8 /  23 /   41 |
-| Swift: `[String]`, 10 elements per level, 1 / 2 / 3 levels      |                 - |                 - |                  - |                  - | 15 / 182 / 1650 |    20 / 240 / 2176 |
+| Nested lists                                                    | API 35 x86_64 (µs) | API 36 x86_64 (µs) |  API 35 ARM64 (µs) |  API 36 ARM64 (µs) |     iPhone (µs) | iOS Simulator (µs) |
+| --------------------------------------------------------------- | -----------------: | -----------------: | -----------------: | -----------------: | --------------: | -----------------: |
+| Java: `ArrayList`, 10 elements per level, 1 / 2 / 3 levels      |  94 / 1041 / 10304 |  95 / 1100 / 10696 | 150 / 1659 / 16522 | 146 / 1658 / 16696 |               - |                  - |
+| Java: `ArrayList`, 1 element per level, 1 / 5 / 10 levels       |  23 /  148 /   298 |  25 /  151 /   305 |  36 /  239 /   489 |  37 /  233 /   472 |               - |                  - |
+| Objective-C: `NSArray`, 10 elements per level, 1 / 2 / 3 levels |                  - |                  - |                  - |                  - | 32 / 322 / 3349 |    44 / 449 / 4511 |
+| Objective-C: `NSArray`, 1 element per level, 1 / 5 / 10 levels  |                  - |                  - |                  - |                  - |  6 /  17 /   31 |     8 /  23 /   41 |
+| Swift: `[String]`, 10 elements per level, 1 / 2 / 3 levels      |                  - |                  - |                  - |                  - | 15 / 182 / 1650 |    20 / 240 / 2176 |
 
 <sub>The values are medians of 9 runs. `-` means that the case doesn't exist on this platform.</sub>
 
@@ -378,13 +378,13 @@ Lists in lists. With 10 elements per level, 1 / 2 / 3 levels hold 10 / 100 / 1,0
 
 [Decoders](../decoders.md#built-in-decoders) that a hook file selects with `decoder`:
 
-| `decoder`                            | A15 x86_64 (µs) | A16 x86_64 (µs) | A15 ARM64 (µs) | A16 ARM64 (µs) | iPhone (µs) | iOS Simulator (µs) |
-| ------------------------------------ | --------------: | --------------: | -------------: | -------------: | ----------: | -----------------: |
-| Native: `bitmask` of 4 flags         |             4.1 |             4.0 |            6.7 |            6.9 |         4.7 |                5.9 |
-| Native: `hex` of 1,000 bytes         |             3.2 |             3.2 |            4.2 |            4.2 |         2.7 |                3.7 |
-| Native: `fd` of a socket             |            15.0 |            14.1 |           23.4 |           23.6 |        10.2 |               13.9 |
-| Native: `base64` of 1,000 characters |            84.7 |            84.6 |           96.6 |           97.2 |        67.1 |              100.8 |
-| Java: `getters` of a `Currency`      |            43.8 |            37.9 |           64.4 |           54.8 |           - |                  - |
+| `decoder`                            | API 35 x86_64 (µs) | API 36 x86_64 (µs) | API 35 ARM64 (µs) | API 36 ARM64 (µs) | iPhone (µs) | iOS Simulator (µs) |
+| ------------------------------------ | -----------------: | -----------------: | ----------------: | ----------------: | ----------: | -----------------: |
+| Native: `bitmask` of 4 flags         |                4.1 |                4.0 |               6.7 |               6.9 |         4.7 |                5.9 |
+| Native: `hex` of 1,000 bytes         |                3.2 |                3.2 |               4.2 |               4.2 |         2.7 |                3.7 |
+| Native: `fd` of a socket             |               15.0 |               14.1 |              23.4 |              23.6 |        10.2 |               13.9 |
+| Native: `base64` of 1,000 characters |               84.7 |               84.6 |              96.6 |              97.2 |        67.1 |              100.8 |
+| Java: `getters` of a `Currency`      |               43.8 |               37.9 |              64.4 |              54.8 |           - |                  - |
 
 <sub>The values are medians of 9 runs. `-` means that the case doesn't exist on this platform.</sub>
 
@@ -392,13 +392,13 @@ Lists in lists. With 10 elements per level, 1 / 2 / 3 levels hold 10 / 100 / 1,0
 
 How long it takes to record the [stack trace](../filters-and-stack-traces.md#stack-traces) with 5 / 16 frames. 5 is the default of `maxStackFrames`, and 16 the most that Frida records of a native stack. The call comes from a deep stack, so that there are enough frames:
 
-| Stack trace with 5 / 16 frames                            | A15 x86_64 (µs) | A16 x86_64 (µs) |  A15 ARM64 (µs) |  A16 ARM64 (µs) | iPhone (µs) | iOS Simulator (µs) |
-| --------------------------------------------------------- | --------------: | --------------: | --------------: | --------------: | ----------: | -----------------: |
-| Native: `nativeStackTrace`                                |     11.7 / 19.3 |     11.0 / 17.5 |   11.5 /   31.3 |   12.0 /   34.0 |   3.1 / 7.0 |          4.2 / 9.2 |
-| Native: `nativeStackTrace`, main thread of an Android app |     11.5 / 19.6 |     10.9 / 17.5 | 1094.2 / 1108.3 | 1162.7 / 1188.7 |           - |                  - |
-| Java: `javaStackTrace`                                    |     15.8 / 17.1 |     16.3 / 16.3 |   27.0 /   29.0 |   30.2 /   28.9 |           - |                  - |
-| Objective-C: `nativeStackTrace`                           |               - |               - |               - |               - |   9.0 / 9.2 |          4.1 / 9.1 |
-| Swift: `nativeStackTrace`                                 |               - |               - |               - |               - |   3.3 / 7.4 |          4.2 / 9.3 |
+| Stack trace with 5 / 16 frames                            | API 35 x86_64 (µs) | API 36 x86_64 (µs) | API 35 ARM64 (µs) | API 36 ARM64 (µs) | iPhone (µs) | iOS Simulator (µs) |
+| --------------------------------------------------------- | -----------------: | -----------------: | ----------------: | ----------------: | ----------: | -----------------: |
+| Native: `nativeStackTrace`                                |        11.7 / 19.3 |        11.0 / 17.5 |     11.5 /   31.3 |     12.0 /   34.0 |   3.1 / 7.0 |          4.2 / 9.2 |
+| Native: `nativeStackTrace`, main thread of an Android app |        11.5 / 19.6 |        10.9 / 17.5 |   1094.2 / 1108.3 |   1162.7 / 1188.7 |           - |                  - |
+| Java: `javaStackTrace`                                    |        15.8 / 17.1 |        16.3 / 16.3 |     27.0 /   29.0 |     30.2 /   28.9 |           - |                  - |
+| Objective-C: `nativeStackTrace`                           |                  - |                  - |                 - |                 - |   9.0 / 9.2 |          4.1 / 9.1 |
+| Swift: `nativeStackTrace`                                 |                  - |                  - |                 - |                 - |   3.3 / 7.4 |          4.2 / 9.3 |
 
 <sub>The values are medians of 9 runs. `-` means that the case doesn't exist on this platform.</sub>
 
@@ -412,13 +412,13 @@ How long it takes to record the [stack trace](../filters-and-stack-traces.md#sta
 
 The time from running `frooky` until all hooks are ready, which includes the start of Python, the connection and loading the agent:
 
-| Attach to a running app      | A15 x86_64 (ms) | A16 x86_64 (ms) | A15 ARM64 (ms) | A16 ARM64 (ms) | iPhone (ms) | iOS Simulator (ms) |
-| ---------------------------- | --------------: | --------------: | -------------: | -------------: | ----------: | -----------------: |
-| 1 Java method                |             671 |             665 |            948 |           1056 |           - |                  - |
-| `javax.crypto.*` and `EVP_*` |             760 |             778 |           1129 |           1198 |           - |                  - |
-| 1 Objective-C method         |               - |               - |              - |              - |         728 |                753 |
-| `-*` of `NSURL` and `CC*`    |               - |               - |              - |              - |         710 |                979 |
-| 1 Swift method (preview)     |               - |               - |              - |              - |         686 |                869 |
+| Attach to a running app      | API 35 x86_64 (ms) | API 36 x86_64 (ms) | API 35 ARM64 (ms) | API 36 ARM64 (ms) | iPhone (ms) | iOS Simulator (ms) |
+| ---------------------------- | -----------------: | -----------------: | ----------------: | ----------------: | ----------: | -----------------: |
+| 1 Java method                |                671 |                665 |               948 |              1056 |           - |                  - |
+| `javax.crypto.*` and `EVP_*` |                760 |                778 |              1129 |              1198 |           - |                  - |
+| 1 Objective-C method         |                  - |                  - |                 - |                 - |         728 |                753 |
+| `-*` of `NSURL` and `CC*`    |                  - |                  - |                 - |                 - |         710 |                979 |
+| 1 Swift method (preview)     |                  - |                  - |                 - |                 - |         686 |                869 |
 
 <sub>The values are medians of 10 runs. `-` means that the case doesn't exist on this platform.</sub>
 
@@ -428,12 +428,12 @@ The time from running `frooky` until all hooks are ready, which includes the sta
 
 frooky spawns the app (`-f`) and installs the hooks [before the app's code runs](../startup-and-stability.md#early-hooking). "First screen" is the time that Android reports from the start request until the app has drawn its first screen, including the time in which Frida holds the app:
 
-| App started, first screen            | A15 x86_64 (ms) | A16 x86_64 (ms) | A15 ARM64 (ms) | A16 ARM64 (ms) |
-| ------------------------------------ | --------------: | --------------: | -------------: | -------------: |
-| Without Frida and frooky             |             542 |             490 |           1146 |           1135 |
-| Spawned by Frida, no script          |             596 |             552 |           1256 |           1248 |
-| frooky, 1 Java method                |            1022 |             972 |           2046 |           1994 |
-| frooky, `javax.crypto.*` and `EVP_*` |            1288 |            1222 |           2286 |           2268 |
+| App started, first screen            | API 35 x86_64 (ms) | API 36 x86_64 (ms) | API 35 ARM64 (ms) | API 36 ARM64 (ms) |
+| ------------------------------------ | -----------------: | -----------------: | ----------------: | ----------------: |
+| Without Frida and frooky             |                542 |                490 |              1146 |              1135 |
+| Spawned by Frida, no script          |                596 |                552 |              1256 |              1248 |
+| frooky, 1 Java method                |               1022 |                972 |              2046 |              1994 |
+| frooky, `javax.crypto.*` and `EVP_*` |               1288 |               1222 |              2286 |              2268 |
 
 <sub>The values are medians of 10 runs.</sub>
 
@@ -444,12 +444,12 @@ frooky spawns the app (`-f`) and installs the hooks [before the app's code runs]
 
 What an Android app needs 2 seconds after its first screen (PSS):
 
-| App started, memory                  | A15 x86_64 (MB) | A16 x86_64 (MB) | A15 ARM64 (MB) | A16 ARM64 (MB) |
-| ------------------------------------ | --------------: | --------------: | -------------: | -------------: |
-| Without Frida and frooky             |              75 |              82 |             74 |             86 |
-| Spawned by Frida, no script          |              86 |              93 |             83 |             98 |
-| frooky, 1 Java method                |             105 |             110 |            103 |            117 |
-| frooky, `javax.crypto.*` and `EVP_*` |             113 |             120 |            112 |            127 |
+| App started, memory                  | API 35 x86_64 (MB) | API 36 x86_64 (MB) | API 35 ARM64 (MB) | API 36 ARM64 (MB) |
+| ------------------------------------ | -----------------: | -----------------: | ----------------: | ----------------: |
+| Without Frida and frooky             |                 75 |                 82 |                74 |                86 |
+| Spawned by Frida, no script          |                 86 |                 93 |                83 |                98 |
+| frooky, 1 Java method                |                105 |                110 |               103 |               117 |
+| frooky, `javax.crypto.*` and `EVP_*` |                113 |                120 |               112 |               127 |
 
 <sub>The values are medians of 10 runs.</sub>
 
@@ -470,10 +470,10 @@ Most of the memory is needed for the first hook: it comes from the agent and the
 
 Two tests check that the app survives and no event is lost:
 
-| Test                                                                  | A15 x86_64  | A16 x86_64  | A15 ARM64   | A16 ARM64   | iPhone      | iOS Simulator |
-| --------------------------------------------------------------------- | ----------- | ----------- | ----------- | ----------- | ----------- | ------------- |
-| Load on hooked functions for 5 seconds per case, with 4 threads       | ✅ 19 of 19 | ✅ 19 of 19 | ✅ 19 of 19 | ✅ 19 of 19 | ✅ 11 of 11 | ✅ 11 of 11   |
-| Start the app with hundreds of hooks, with and without `installEarly` | ✅ 40 of 40 | ✅ 40 of 40 | ✅ 40 of 40 | ✅ 40 of 40 | -           | -             |
+| Test                                                                  | API 35 x86_64 | API 36 x86_64 | API 35 ARM64 | API 36 ARM64 | iPhone      | iOS Simulator |
+| --------------------------------------------------------------------- | ------------- | ------------- | ------------ | ------------ | ----------- | ------------- |
+| Load on hooked functions for 5 seconds per case, with 4 threads       | ✅ 19 of 19   | ✅ 19 of 19   | ✅ 19 of 19  | ✅ 19 of 19  | ✅ 11 of 11 | ✅ 11 of 11   |
+| Start the app with hundreds of hooks, with and without `installEarly` | ✅ 40 of 40   | ✅ 40 of 40   | ✅ 40 of 40  | ✅ 40 of 40  | -           | -             |
 
 <sub>The values are the runs that passed. `-` means that the case doesn't exist on this platform.</sub>
 
@@ -486,7 +486,7 @@ These tests don't cover every app: hooks on some functions are risky in any case
 
 ## Test Environment
 
-|             | A15 x86_64        | A16 x86_64           | A15 ARM64         | A16 ARM64            | iPhone                  | iOS Simulator                          |
+|             | API 35 x86_64     | API 36 x86_64        | API 35 ARM64      | API 36 ARM64         | iPhone                  | iOS Simulator                          |
 | ----------- | ----------------- | -------------------- | ----------------- | -------------------- | ----------------------- | -------------------------------------- |
 | **Device**  | Android Emulator  | Android Emulator     | Android Emulator  | Android Emulator     | iPhone 16, no jailbreak | iPhone 18 Pro Max in the iOS Simulator |
 | **System**  | Android 15        | Android 16           | Android 15        | Android 16           | iOS 27.3                | iOS 27.2                               |

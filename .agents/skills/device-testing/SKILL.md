@@ -55,6 +55,8 @@ npm run frida-test:android -- -U ./src/android/decoders/android/os
 npm run frida-test:android -- -U -g "BundleDecoder" ./src/android
 ```
 
+Set `FRIDA_TEST_REPORTER=failures` (or pass `--reporter failures`) when you only need the result: frida-test then prints the failed tests and the summary, not one line per test. `devices.py test-agent` on several devices at once and `pytest tests/agent/unit` set it themselves.
+
 A failed comparison prints a diff of the expected and received values. `-o <report>` writes a JSON report with each test's `location` (file and line), `output` (what it logged) and, for a failed comparison, `error.expected` and `error.actual`. `uv run pytest tests/agent/unit -k <pattern>` runs the same selection through pytest and shows the diff and the test's log.
 
 ## 3. Host integration tests (Python)

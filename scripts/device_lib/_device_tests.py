@@ -35,6 +35,7 @@ FRIDA_TEST_VALUE_FLAGS = {
     "--keepalive-interval",
     "--device-option",
     "-f",
+    "--spawn",
     "--file",
     "-n",
     "--attach-name",
@@ -50,9 +51,9 @@ FRIDA_TEST_VALUE_FLAGS = {
     "--linker-notifier-offset",
     "--runtime",
     "-o",
-    "--out",
+    "--output",
     "-g",
-    "--test-name-pattern",
+    "--grep",
     "--reporter",
     "-t",
     "--timeout",
@@ -76,7 +77,7 @@ def _has_frida_test_paths(args: list[str] | None) -> bool:
 
 
 def _has_shared_report_arg(args: list[str] | None) -> bool:
-    return any(arg in ("-o", "--out", "--report-log", "--junitxml") or arg.startswith(("--out=", "--report-log=", "--junitxml=")) for arg in args or [])
+    return any(arg in ("-o", "--output", "--report-log", "--junitxml") or arg.startswith(("--output=", "--report-log=", "--junitxml=")) for arg in args or [])
 
 
 def _effective_jobs(requested_jobs: int, device_count: int, pass_through_args: list[str] | None) -> int:
@@ -224,6 +225,7 @@ def cmd_test_agent(args: argparse.Namespace, extra_args: list[str]) -> int:
         if not capture:
             print(header, end="", flush=True)
             return subprocess.run(cmd, cwd=AGENT_DIR, env=env).returncode, ""
+        env.setdefault("FRIDA_TEST_REPORTER", "failures")
         proc = subprocess.run(cmd, cwd=AGENT_DIR, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         return proc.returncode, header + proc.stdout
 

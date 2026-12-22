@@ -39,16 +39,16 @@ from benchmark_lib.tables import (
     stack_rows,
 )
 
-DEVICES = {"a": Device("A15 x86_64", True, {}), "i": Device("iPhone", False, {})}
+DEVICES = {"a": Device("API 35 x86_64", True, {}), "i": Device("iPhone", False, {})}
 PAGE_TABLE = """\
-| Hook | A15 x86_64 (µs) | iPhone (µs) |
+| Hook | API 35 x86_64 (µs) | iPhone (µs) |
 | --- | ---: | ---: |
 | Native | 1 | 2 |
 | Java | … | - |
 
 <sub>The values are medians of … runs. `-` means that the case doesn't exist on this platform.</sub>
 
-| Other | A15 x86_64 (µs) |
+| Other | API 35 x86_64 (µs) |
 | --- | ---: |
 | Native | 1 |
 
@@ -89,7 +89,7 @@ def test_the_rows_of_the_page_and_the_scripts_have_to_match(rows, error):
 
 
 def test_a_label_shows_the_size_of_a_search_only_with_all_devices():
-    page = "| Wildcard | A15 x86_64 (ms) | iPhone (ms) |\n| --- | --- | --- |\n| `*`, 7-9 types | 1 | 1 |\n\nEnd"
+    page = "| Wildcard | API 35 x86_64 (ms) | iPhone (ms) |\n| --- | --- | --- |\n| `*`, 7-9 types | 1 | 1 |\n\nEnd"
     results = {device_id: {"*": {"ns": [1], "lookup": {"types": types}}} for device_id, types in (("a", 1234), ("i", 5))}
 
     def filled(data: dict) -> str:
@@ -114,7 +114,7 @@ def test_the_decimal_points_of_each_part_are_below_each_other():
 
 def test_devices_are_named_like_the_columns(tmp_path):
     reports = [{"device": title, "environment": {"arch": arch}, "results": []} for title, arch in (("b (Android 16, API 36)", "arm64"), ("c (Android 15, API 35)", "x64"), ("s (iOS 27.2, simulator/gadget)", "arm64"), ("p (iOS 27.3, device/gadget)", "arm64"))]
-    assert [device.column for device in read(tmp_path, *reports)[1].values()] == ["A16 ARM64", "A15 x86_64", "iOS Simulator", "iPhone"]
+    assert [device.column for device in read(tmp_path, *reports)[1].values()] == ["API 36 ARM64", "API 35 x86_64", "iOS Simulator", "iPhone"]
 
 
 def test_an_android_device_needs_its_architecture(tmp_path):
@@ -194,7 +194,7 @@ def test_a_bar_starts_where_the_one_above_ends():
 def test_a_chart_shows_what_each_row_adds_and_the_sum():
     times: list[float | None] = [10.04, 40.0, 39.96]
     rows = ["Not hooked", "+ javaStackTrace", "+ argFilter"]
-    lines = draw_chart(Chart("Native hook", dict.fromkeys(rows, "case"), "µs"), {"A15 x86_64": dict(zip(rows, times, strict=True))})
+    lines = draw_chart(Chart("Native hook", dict.fromkeys(rows, "case"), "µs"), {"API 35 x86_64": dict(zip(rows, times, strict=True))})
     assert [line.split()[-4:-2] for line in lines[3:6]] == [["██████", "10.0"], ["+30.0", "40.0"], ["~0", "40.0"]]
     assert [line.split("  ")[0] for line in lines[8:]] == ["Not hooked", "+ argFilter"]
     assert max(map(len, lines)) <= WIDTH
@@ -203,7 +203,7 @@ def test_a_chart_shows_what_each_row_adds_and_the_sum():
 @pytest.mark.parametrize("before", range(990, 1000))
 def test_a_long_bar_leaves_the_numbers_in_their_columns(before):
     rows = ["Not hooked", "frooky: simple hook"]
-    totals = {device: dict(zip(rows, [before / 10, 100.0], strict=True)) for device in ("A15 x86_64", "A16 ARM64")}
+    totals = {device: dict(zip(rows, [before / 10, 100.0], strict=True)) for device in ("API 35 x86_64", "API 36 ARM64")}
     lines = draw_chart(Chart("Java hook", dict.fromkeys(rows, "case"), "µs"), totals)
     assert {len(line) for line in lines[2:]} == {len(lines[2])}
 
@@ -219,18 +219,18 @@ def test_the_page_has_every_sentence_with_numbers():
 
 
 def test_the_page_without_results_stays_the_same():
-    text = "|  | A15 x86_64 |\n| --- | --- |\n| **System** | Android 15 |\n\nText"
+    text = "|  | API 35 x86_64 |\n| --- | --- |\n| **System** | Android 15 |\n\nText"
     assert fill_page(text, *read_results([])) == text
 
 
 def test_a_sentence_needs_all_devices():
     data, _ = read_results([])
     data["stress-startup"]["a"], data["stress"]["a"] = {}, {}
-    texts = [sentence.text for sentence in page_sentences(data, DEVICES, {"A15 x86_64", "iPhone"})]
+    texts = [sentence.text for sentence in page_sentences(data, DEVICES, {"API 35 x86_64", "iPhone"})]
     assert texts == []
 
     data["stress"]["i"] = {}
-    texts = [sentence.text for sentence in page_sentences(data, DEVICES, {"A15 x86_64", "iPhone"})]
+    texts = [sentence.text for sentence in page_sentences(data, DEVICES, {"API 35 x86_64", "iPhone"})]
     assert any("load tests" in text for text in texts)
 
 
@@ -260,8 +260,8 @@ def test_differences_use_every_pair_on_every_device():
 
 def test_the_environment_of_a_measured_device_is_replaced():
     environment = {"version": "16", "build": "B1", "kernel": "6.6.1-android"}
-    page = "|  | A15 x86_64 | A16 x86_64 |\n| --- | --- | --- |\n| **System** | Android 15 | - |\n| **Build** | `A` | - |\n| **RAM** | 1 GB | 2 GB |\n\nText"
-    assert replace_environment(page, {"b": Device("A16 x86_64", True, environment)}) == "|  | A15 x86_64 | A16 x86_64 |\n| --- | --- | --- |\n| **System** | Android 15 | Android 16 |\n| **Build** | `A` | `B1` |\n| **RAM** | 1 GB | 2 GB |\n\nText"
+    page = "|  | API 35 x86_64 | API 36 x86_64 |\n| --- | --- | --- |\n| **System** | Android 15 | - |\n| **Build** | `A` | - |\n| **RAM** | 1 GB | 2 GB |\n\nText"
+    assert replace_environment(page, {"b": Device("API 36 x86_64", True, environment)}) == "|  | API 35 x86_64 | API 36 x86_64 |\n| --- | --- | --- |\n| **System** | Android 15 | Android 16 |\n| **Build** | `A` | `B1` |\n| **RAM** | 1 GB | 2 GB |\n\nText"
 
 
 def test_the_benchmarks_accept_the_options_of_measure():

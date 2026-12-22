@@ -32,7 +32,7 @@
     "chokidar": "^6.0.1",
     "frida": "^17.32.1",
     "frida-compile": "^19.1.0",
-    "frida-test": "^0.8.3",
+    "frida-test": "^0.9.0",
     "js-yaml": "^5.6.0",
     "markdownlint-cli2": "0.25.0",
     "oxlint": "1.99.0",
