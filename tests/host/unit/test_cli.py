@@ -385,6 +385,65 @@ class TestCommandLineErrors:
         assert "javaClass" in output
 
 
+class TestValidate:
+    @pytest.fixture
+    def valid_file(self, tmp_path):
+        path = tmp_path / "valid.yaml"
+        path.write_text(VALID_HOOKS, encoding="utf-8")
+        return path
+
+    @pytest.fixture
+    def invalid_file(self, tmp_path):
+        path = tmp_path / "invalid.yaml"
+        path.write_text("hookCollections:\n  - javaClass: java.security.MessageDigest\n    settings: { callerFilters: { startsWith: a. } }\n    hooks: [getInstance]\n", encoding="utf-8")
+        return path
+
+    def test_valid_files_need_no_target_and_no_agent(self, monkeypatch, tmp_path, valid_file, capsys, stub_runner):
+        monkeypatch.setattr("sys.argv", ["frooky", "--validate", str(valid_file)])
+        monkeypatch.setattr("frooky.cli.files", lambda _pkg: tmp_path / "no-such-package")
+
+        assert main() == 0
+
+        assert capsys.readouterr().out == "Valid hook file valid.yaml\n"
+        stub_runner.assert_not_called()
+
+    def test_reports_every_file_and_fails_if_one_is_invalid(self, monkeypatch, valid_file, invalid_file, capsys, stub_runner):
+        monkeypatch.setattr("sys.argv", ["frooky", "--validate", str(invalid_file), str(valid_file)])
+
+        assert main() == 1
+
+        invalid, valid = capsys.readouterr().out.splitlines()
+        assert invalid.startswith("Invalid hook file invalid.yaml: hookCollections[0].settings")
+        assert "callerFilters" in invalid
+        assert valid == "Valid hook file valid.yaml"
+        stub_runner.assert_not_called()
+
+    def test_ignores_the_options_of_a_run(self, monkeypatch, valid_file, capsys, stub_runner):
+        monkeypatch.setattr("sys.argv", ["frooky", "-U", "-f", "com.example.app", "--validate", str(valid_file)])
+
+        assert main() == 0
+
+        stub_runner.assert_not_called()
+
+    def test_missing_file_errors(self, monkeypatch, tmp_path, capsys):
+        monkeypatch.setattr("sys.argv", ["frooky", "--validate", str(tmp_path / "does-not-exist.yaml")])
+
+        with pytest.raises(SystemExit) as exc_info:
+            main()
+
+        assert exc_info.value.code == 2
+        assert "hooks file not found" in capsys.readouterr().err.lower()
+
+    def test_without_it_a_target_is_required(self, monkeypatch, valid_file, capsys):
+        monkeypatch.setattr("sys.argv", ["frooky", str(valid_file)])
+
+        with pytest.raises(SystemExit) as exc_info:
+            main()
+
+        assert exc_info.value.code == 2
+        assert "one of the arguments" in capsys.readouterr().err.lower()
+
+
 class TestOutputPathValidation:
     @pytest.fixture
     def hooks_file(self, tmp_path):

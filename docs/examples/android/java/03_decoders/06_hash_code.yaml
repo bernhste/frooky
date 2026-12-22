@@ -12,7 +12,7 @@ metadata:
 # See:    docs/decoders.md#hashcode-follow-an-object
 
 settings:
-  callerFilter: { startsWith: org.owasp.mastestapp }
+  callerFilter: { startsWith: org.owasp.mastestapp. }
 
 hookCollections:
   # Docs: https://developer.android.com/reference/javax/crypto/spec/SecretKeySpec#SecretKeySpec(byte[],%20java.lang.String)

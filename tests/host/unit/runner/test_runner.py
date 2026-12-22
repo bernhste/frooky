@@ -410,6 +410,42 @@ class TestRunSessionLoss:
         script.unload.assert_called_once()
         session.detach.assert_called_once()
 
+    def test_waits_for_the_detach_when_interrupted_again(self, monkeypatch, tmp_path, capsys):
+        runner, session = self._make_wired_runner(monkeypatch, tmp_path)
+        waiting_again = threading.Event()
+        calls = []
+
+        def detach():
+            waiting_again.wait(10)
+            calls.append("detach")
+
+        session.detach.side_effect = detach
+
+        class InterruptedOnce(threading.Thread):
+            def join(self, timeout=None):
+                if self.name == "frooky-detach" and not waiting_again.is_set() and not calls:
+                    if getattr(self, "interrupted", False):
+                        waiting_again.set()
+                    else:
+                        self.interrupted = True
+                        raise KeyboardInterrupt
+                super().join(timeout)
+
+        monkeypatch.setattr("frooky.runner.runner.threading.Thread", InterruptedOnce)
+
+        def fake_sleep(seconds):
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr("frooky.runner.runner.time.sleep", fake_sleep)
+
+        exit_code = runner.run()
+
+        out = capsys.readouterr().out
+        assert exit_code == 0
+        assert calls == ["detach"]
+        assert "The agent didn't respond" not in out
+        assert "Stopped: stopped by user (Ctrl+C)" in out
+
     def test_stops_when_the_agent_does_not_respond(self, monkeypatch, tmp_path, capsys):
         runner, session = self._make_wired_runner(monkeypatch, tmp_path)
         never_detached = threading.Event()

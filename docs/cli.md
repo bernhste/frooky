@@ -63,6 +63,12 @@ frooky takes the same arguments as Frida to choose the device and the app, and a
 | `-v`, `--verbose`     | Info logs, and [why the session ended](./startup-and-stability.md#why-the-session-ended) |
 | `-vv`, `-v -v`        | Debug logs as well, e.g. the picked decoders                                             |
 
+**Check only**, without a device and an app:
+
+| Option       | Description                                                                         |
+| ------------ | ----------------------------------------------------------------------------------- |
+| `--validate` | Check the hook files and exit, see [File Structure](./hook-files.md#file-structure) |
+
 ## While frooky Runs
 
 A status bar at the bottom of the terminal shows the hooks and the events:

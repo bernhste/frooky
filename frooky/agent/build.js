@@ -177,7 +177,7 @@ function loadHookFile(file, validate) {
   }
 }
 
-// TODO: Patch when fixing https://github.com/cpholguera/frooky/issues/29
+// TODO: Patch when fixing https://github.com/frooky-org/frooky/issues/29
 // Merges multiple hook configuration files into one and injects them into the target index file. Throws an Error if a
 // hook file is invalid, before the index file is changed.
 function generateHooksFile(config) {

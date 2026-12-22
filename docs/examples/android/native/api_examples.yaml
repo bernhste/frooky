@@ -1,14 +1,11 @@
-schemaVersion: 1
-
 metadata:
-  name: Native Hook Examples
-  platform: Android
+  name: "API Examples (Android, native)"
   description: |
     Hooks on native APIs that most Android apps use: libc, liblog, Binder, SQLite and BoringSSL (libcrypto,
     libssl). Each hook collection shows one feature of a native hook declaration.
-  category: GENERAL
-  author: frooky dev team
   version: 1
+  author: frooky dev
+  platform: Android
 
 # Target: any app, e.g. the Phone or Clock app. All modules are system libraries.
 # Run:    frooky -U -f com.google.android.deskclock docs/examples/android/native/api_examples.yaml -e
@@ -37,37 +34,38 @@ hookCollections:
   # Docs: https://www.man7.org/linux/man-pages/man3/fopen.3.html
   - module: libc.so
     hooks:
-    - unlink
-    - rename
-    - fopen
+      - unlink
+      - rename
+      - fopen
 
-  # Named parameters, for context in the events. `decoder: bitmask` with a map names the bits of `mode`.
+  # Own settings for the arguments of a function frooky knows: an `argFilter`, and `decoder: bitmask` with a map, which
+  # names the bits of `mode`. Only the declared `params` are decoded. Without `returns`, frooky still decodes the
+  # return value with `errno`.
   # Docs: https://www.man7.org/linux/man-pages/man2/access.2.html
   - module: libc.so
     hooks:
-    - symbol: access
-      params:
-      - ["const char *", path, { argFilter: { startsWith: /data/ } }]
-      - [int, mode, { decoder: { bitmask: { F_OK: 0, X_OK: 1, W_OK: 2, R_OK: 4 } } }]
-      returns: int
+      - symbol: access
+        params:
+          - ["const char *", path, { argFilter: { startsWith: /data/ } }]
+          - [int, mode, { decoder: { bitmask: { F_OK: 0, X_OK: 1, W_OK: 2, R_OK: 4 } } }]
 
   # A symbol wildcard: inet_addr, inet_aton, inet_ntop, inet_pton, ... Only the ones frooky knows, here inet_pton, are
   # decoded.
   # Docs: https://www.man7.org/linux/man-pages/man3/inet_pton.3.html
   - module: libc.so
     hooks:
-    - inet_*
+      - inet_*
 
   # A module wildcard: the system's libssl and the app's own. frooky doesn't know this function, so the hook declares it.
   # The server name of a TLS connection (SNI).
   # Docs: https://docs.openssl.org/master/man3/SSL_CTX_set_tlsext_servername_callback/
   - module: libssl*.so
     hooks:
-    - symbol: SSL_set_tlsext_host_name
-      params:
-      - ["SSL *", ssl]
-      - ["const char *", name]
-      returns: int
+      - symbol: SSL_set_tlsext_host_name
+        params:
+          - ["SSL *", ssl]
+          - ["const char *", name]
+        returns: int
 
   # ---- Parameters and return values ----
 
@@ -75,52 +73,52 @@ hookCollections:
   # Docs: https://sqlite.org/c3ref/open.html
   - module: libsqlite.so
     hooks:
-    - sqlite3_open_v2
+      - sqlite3_open_v2
 
   # The SQL statements of Android's Java database API, and the text values in them, both UTF-16 (`decoder: utf16`).
   # Docs: https://sqlite.org/c3ref/prepare.html
   # Docs: https://sqlite.org/c3ref/bind_blob.html
   - module: libsqlite.so
     hooks:
-    - sqlite3_prepare16_v2
-    - sqlite3_bind_text16
+      - sqlite3_prepare16_v2
+      - sqlite3_bind_text16
 
   # Output parameters are decoded on return. The system properties an app reads, e.g. ro.debuggable.
   # Docs: https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/include/sys/system_properties.h
   - module: libc.so
     hooks:
-    - __system_property_get
+      - __system_property_get
 
   # The random bytes an app gets, e.g. for keys, as hex. frooky doesn't know this function, as another library can have
   # one of the same name, so the hook declares it.
   # Docs: https://docs.openssl.org/master/man3/RAND_bytes/
   - module: libcrypto.so
     hooks:
-    - symbol: RAND_bytes
-      params:
-      - ["void *", buf, { direction: out, slice: { length: num } }]
-      - [int, num]
-      returns: int
-      settings: { byteFormat: hex, maxLength: 64 }
+      - symbol: RAND_bytes
+        params:
+          - ["void *", buf, { direction: out, slice: { length: num } }]
+          - [int, num]
+        returns: int
+        settings: { byteFormat: hex, maxLength: 64 }
 
   # The plaintext an app receives over TLS.
   # Docs: https://docs.openssl.org/master/man3/SSL_read/
   - module: libssl.so
     hooks:
-    - SSL_read
+      - SSL_read
 
   # The local address of a socket.
   # Docs: https://www.man7.org/linux/man-pages/man2/getsockname.2.html
   - module: libc.so
     hooks:
-    - getsockname
+      - getsockname
 
   # An encryption with its plaintext and ciphertext; `key` and `iv` have no length, so they show as addresses.
   # Docs: https://docs.openssl.org/master/man3/EVP_EncryptInit/
   - module: libcrypto.so
     hooks:
-    - EVP_EncryptInit_ex
-    - EVP_EncryptUpdate
+      - EVP_EncryptInit_ex
+      - EVP_EncryptUpdate
 
   # ---- Decoders ----
 
@@ -128,82 +126,79 @@ hookCollections:
   # Docs: https://developer.android.com/ndk/reference/group/logging#__android_log_buf_write
   - module: liblog.so
     hooks:
-    - [__android_log_buf_write, { maxLength: 500 }]
+      - [__android_log_buf_write, { maxLength: 500 }]
 
   # `char16_t *` as UTF-16, `length` in code units: the strings an app sends to system services over Binder.
   # Docs: https://android.googlesource.com/platform/frameworks/native/+/refs/heads/main/libs/binder/include/binder/Parcel.h
   - module: libbinder.so
     hooks:
-    - symbol: _ZN7android6Parcel13writeString16EPKDsm
-      params:
-      - ["Parcel *", parcel]
-      - ["const char16_t *", str, { slice: { length: len }, maxLength: 200, argFilter: { not: { matches: "^(android|com\\.android\\.internal)\\." } } }]
-      - [size_t, len]
+      - symbol: _ZN7android6Parcel13writeString16EPKDsm
+        params:
+          - ["Parcel *", parcel]
+          - ["const char16_t *", str, { slice: { length: len }, maxLength: 200, argFilter: { not: { matches: "^(android|com\\.android\\.internal)\\." } } }]
+          - [size_t, len]
 
   # `decoder: base64` shows what base64 text encodes: as text if it is printable, else as hex.
   # Docs: https://docs.openssl.org/master/man3/EVP_EncodeInit/
   - module: libcrypto.so
     hooks:
-    - symbol: EVP_DecodeBlock
-      params:
-      - ["unsigned char *", dst]
-      - ["const unsigned char *", src, { decoder: base64, slice: { length: src_len } }]
-      - [size_t, src_len]
-      returns: int
+      - symbol: EVP_DecodeBlock
+        params:
+          - ["unsigned char *", dst]
+          - ["const unsigned char *", src, { decoder: base64, slice: { length: src_len } }]
+          - [size_t, src_len]
+        returns: int
 
-  # `decoder: fd` with an `argFilter` on its path: what an app reads from and writes to its data directory.
+  # `decoder: fd` with an `argFilter` on its path: what an app reads from and writes to its data directory. frooky
+  # knows both functions, so without `returns` it decodes the return value with `errno`.
   # Docs: https://www.man7.org/linux/man-pages/man2/read.2.html
   # Docs: https://www.man7.org/linux/man-pages/man2/write.2.html
   - module: libc.so
     hooks:
-    - symbol: read
-      params:
-      - [int, fd, { decoder: fd, argFilter: { matches: '^/data/(user|data)/' } }]
-      - ["void *", buf, { direction: out, slice: { length: $ret }, decoder: string, maxLength: 100 }]
-      - [size_t, count]
-      returns: ssize_t
-    - symbol: write
-      params:
-      - [int, fd, { decoder: fd, argFilter: { matches: '^/data/(user|data)/' } }]
-      - ["const void *", buf, { slice: { length: count }, decoder: string, maxLength: 200 }]
-      - [size_t, count]
-      returns: ssize_t
+      - symbol: read
+        params:
+          - [int, fd, { decoder: fd, argFilter: { matches: '^/data/(user|data)/' } }]
+          - ["void *", buf, { direction: out, slice: { length: $ret }, decoder: string, maxLength: 100 }]
+          - [size_t, count]
+      - symbol: write
+        params:
+          - [int, fd, { decoder: fd, argFilter: { matches: '^/data/(user|data)/' } }]
+          - ["const void *", buf, { slice: { length: count }, decoder: string, maxLength: 200 }]
+          - [size_t, count]
 
   # Presets for the flags of system calls, e.g. ["O_WRONLY", "O_CREAT"], filtered to the app's own files.
   # Docs: https://www.man7.org/linux/man-pages/man2/openat.2.html
   # Docs: https://www.man7.org/linux/man-pages/man2/mmap.2.html
   - module: libc.so
     hooks:
-    - symbol: openat
-      params:
-      - [int, dirfd]
-      - ["const char *", path, { argFilter: { startsWith: /data/ } }]
-      - [int, flags, { decoder: openFlags }]
-      - [mode_t, mode]
-      returns: [int, { decoder: fd }]
-    - symbol: mmap
-      params:
-      - ["void *", addr]
-      - [size_t, length]
-      - [int, prot, { decoder: mmapProt }]
-      - [int, flags, { decoder: mmapFlags }]
-      - [int, fd, { decoder: fd, argFilter: { startsWith: /data/ } }]
-      - [off_t, offset]
-      returns: "void *"
+      - symbol: openat
+        params:
+          - [int, dirfd]
+          - ["const char *", path, { argFilter: { startsWith: /data/ } }]
+          - [int, flags, { decoder: openFlags }]
+          - [mode_t, mode]
+      - symbol: mmap
+        params:
+          - ["void *", addr]
+          - [size_t, length]
+          - [int, prot, { decoder: mmapProt }]
+          - [int, flags, { decoder: mmapFlags }]
+          - [int, fd, { decoder: fd, argFilter: { startsWith: /data/ } }]
+          - [off_t, offset]
 
   # The sockets and connections of an app, with the address and why a connection fails, e.g. ECONNREFUSED.
   # Docs: https://www.man7.org/linux/man-pages/man2/socket.2.html
   # Docs: https://www.man7.org/linux/man-pages/man2/connect.2.html
   - module: libc.so
     hooks:
-    - socket
-    - connect
+      - socket
+      - connect
 
   # The programs an app starts, with up to 20 arguments and environment variables each.
   # Docs: https://www.man7.org/linux/man-pages/man2/execve.2.html
   - module: libc.so
     hooks:
-    - [execve, { maxItems: 20 }]
+      - [execve, { maxItems: 20 }]
 
   # ---- Filters, stack traces and early hooks ----
 
@@ -211,12 +206,11 @@ hookCollections:
   # Docs: https://www.man7.org/linux/man-pages/man2/sendto.2.html
   - module: libc.so
     hooks:
-    - symbol: sendto
-      params:
-      - [int, sockfd, { decoder: fd }]
-      - ["const void *", buf, { slice: { length: len }, maxLength: 64 }]
-      - [size_t, len, { argFilter: { min: 1025 } }]
-      returns: ssize_t
+      - symbol: sendto
+        params:
+          - [int, sockfd, { decoder: fd }]
+          - ["const void *", buf, { slice: { length: len }, maxLength: 64 }]
+          - [size_t, len, { argFilter: { min: 1025 } }]
 
   # `callerFilter`: only the calls of SQLite, i.e. the databases and journals an app opens.
   # Docs: https://www.man7.org/linux/man-pages/man2/open.2.html
@@ -224,7 +218,7 @@ hookCollections:
     settings:
       callerFilter: { equals: libsqlite.so }
     hooks:
-    - open
+      - open
 
   # Native and Java stack traces: who resolves which host name.
   # Docs: https://www.man7.org/linux/man-pages/man3/getaddrinfo.3.html
@@ -234,7 +228,7 @@ hookCollections:
       javaStackTrace: true
       maxStackFrames: 6
     hooks:
-    - getaddrinfo
+      - getaddrinfo
 
   # `installEarly: true`: hooked before the app's code runs. The libraries an app loads.
   # Docs: https://developer.android.com/ndk/reference/group/libdl#android_dlopen_ext
@@ -242,10 +236,10 @@ hookCollections:
     settings:
       installEarly: true
     hooks:
-    - symbol: android_dlopen_ext
-      params:
-      - ["const char *", filename, { maxLength: 500, argFilter: { startsWith: /data/ } }]
-      - [int, flags, { decoder: dlopenFlags }]
+      - symbol: android_dlopen_ext
+        params:
+          - ["const char *", filename, { maxLength: 500, argFilter: { startsWith: /data/ } }]
+          - [int, flags, { decoder: dlopenFlags }]
 
   # ---- Own type names ----
 
@@ -254,12 +248,12 @@ hookCollections:
   # Docs: https://registry.khronos.org/OpenGL-Refpages/es3.0/html/glClearColor.xhtml
   - module: libGLESv2.so
     hooks:
-    - symbol: glGetString
-      params:
-      - [GLenum, name, { decoder: { constant: { GL_VENDOR: 0x1F00, GL_RENDERER: 0x1F01, GL_VERSION: 0x1F02, GL_EXTENSIONS: 0x1F03 } } }]
-      returns: "const GLubyte *"
-    - symbol: glClearColor
-      params: [[GLfloat, red], [GLfloat, green], [GLfloat, blue], [GLfloat, alpha]]
+      - symbol: glGetString
+        params:
+          - [GLenum, name, { decoder: { constant: { GL_VENDOR: 0x1F00, GL_RENDERER: 0x1F01, GL_VERSION: 0x1F02, GL_EXTENSIONS: 0x1F03 } } }]
+        returns: "const GLubyte *"
+      - symbol: glClearColor
+        params: [[GLfloat, red], [GLfloat, green], [GLfloat, blue], [GLfloat, alpha]]
 
   # ---- Several hooks on one function ----
 
@@ -267,10 +261,10 @@ hookCollections:
   # Docs: https://docs.openssl.org/master/man3/SSL_write/
   - module: libssl.so
     hooks:
-    - SSL_write
-    - symbol: SSL_write
-      settings:
-        nativeStackTrace: true
-        javaStackTrace: true
-        byteFormat: hex
-        maxLength: 16
+      - SSL_write
+      - symbol: SSL_write
+        settings:
+          nativeStackTrace: true
+          javaStackTrace: true
+          byteFormat: hex
+          maxLength: 16

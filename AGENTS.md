@@ -91,9 +91,10 @@ The integration tests and `docs/examples/` run against our own apps in `tests/ta
   - `frooky/_version.py`: from git tags via setuptools-scm. Never edit version numbers.
   - `frooky/agent/src/ios/swift/frozenSwiftTypes.ts`, `frooky/agent/src/ios/swift/importedCTypes.ts` and `frooky/ios-enums.json`: the `@frozen` Swift types, the C enums, option sets and typed constants of the iOS SDK, and the names and values of these enums (only on the host, which replaces `enum` in a hook file by them, so the agent needs no table), by `uv run scripts/generate_ios_sdk_tables.py` on a Mac with the newest Xcode (`update-swift-abi` skill). No CI workflow generates or checks them: the developer who changes Xcode or the scripts runs it and commits them.
   - `frooky/agent/src/android/androidKnownFunctions.ts` and `frooky/agent/src/ios/iosKnownFunctions.ts`: the C functions native hooks decode without `params` and `returns`. Add a function to `scripts/native_functions/platform.yaml` (public API of the NDK and the iOS SDK) or `third_party.yaml` (libraries the platforms ship: BoringSSL, SQLite), then run `uv run scripts/generate_android_sdk_tables.py` (any OS with the Android NDK) and `uv run scripts/generate_ios_sdk_tables.py` (Mac). Run them after a new NDK or Xcode too. Only add public, stable C functions.
-- **The hook-file format is the public API.** Any change to it must update the types, the generated JSON schemas, the pages in `docs/`, `docs/examples/`, and the README. Use the `change-hook-schema` skill.
+- **The hook-file format is the public API.** Any change to it must update the types, the generated JSON schemas, the pages in `docs/`, `docs/examples/`, the README, and the skill for users in `skills/frooky/`. Use the `change-hook-schema` skill.
 - **Swift is a preview, iOS isn't.** Swift hooks build on `frida-swift-bridge` 4, which is itself a preview (`4.0.0-preview.1`): label them "preview" in the docs, never "beta", and don't label iOS, Objective-C hooks or native hooks on iOS. The iOS agent tests (`npm run test:ios:simulator`), integration tests (`tests/host/integration/ios/`) and CI workflows need a Mac with Xcode, which the devcontainer isn't, but it reaches the Simulator or an iPhone through Frida Gadget (docs/develop.md, "Testing on iOS"). Don't claim iOS behavior that the source doesn't show, and check the `# Expected` events of `docs/examples/ios/` against a real run. `npm run test:android` runs no iOS tests; the shared and native tests run on both platforms, so keep them platform-independent (see [frooky/agent/AGENTS.md](frooky/agent/AGENTS.md)). Changes to shared code must keep `npm run typecheck` and `npm run build:dev:ios` passing.
 - Use `npm ci`, not `npm install`, unless you are adding a dependency. CI uses Node 26 and Python 3.14; minimum Python is 3.12 (Ubuntu 24.04 LTS).
+- **The repository is `https://github.com/frooky-org/frooky`.** Use this URL in links, badges, the package metadata and the skill for users, not the URL of a fork.
 - Use `git --no-pager` for git commands.
 - **No git commits/pushes:** Never run `git commit` or `git push`. Only inspect changes (`git status`, `git diff`). All staging, committing, and pushing is done by the user.
 
@@ -126,8 +127,18 @@ Task-specific instructions live in `.agents/skills/<name>/SKILL.md` (the Agent S
 - [`write-messages`](.agents/skills/write-messages/SKILL.md): write a commit message or release notes, or show benchmark results.
 - [`benchmarks`](.agents/skills/benchmarks/SKILL.md): run a benchmark or stress run, or change the benchmark scripts or the numbers and tables of the performance pages.
 - [`write-docs`](.agents/skills/write-docs/SKILL.md): add or change documentation: the README, `docs/` and the READMEs of subfolders.
-- [`write-hook-file`](.agents/skills/write-hook-file/SKILL.md): write or review a frooky hook YAML for a given API, and validate it.
+- [`frooky`](skills/frooky/SKILL.md): write or review a frooky hook file for a given API, e.g. an example in `docs/examples/`, and check it. This is the skill for users of frooky, see [The Skill for Users](#the-skill-for-users).
 - [`update-native-offsets`](.agents/skills/update-native-offsets/SKILL.md): update the hardcoded `offset:` values in `docs/examples` after changing or rebuilding a native target app.
 - [`update-swift-abi`](.agents/skills/update-swift-abi/SKILL.md): on a Mac, after a new Xcode, iOS or Swift version, or to support a new kind of Swift value (e.g. `async`): regenerate the tables of the iOS SDK, run the Swift ABI probe again, compare its reports, and update frooky's rules, tests and `docs/swift-abi.md`.
+
+### The Skill for Users
+
+`skills/frooky/` is the skill that users of frooky install into their own agent, e.g. to write the hooks of a MASTG demo. `.agents/skills/frooky` is a symlink to it, so it is also the skill for the hook files of this repository. The other skills in `.agents/skills/` are for developing frooky and aren't published.
+
+- **It works without this repository.** It links to the docs by their URL on GitHub, never by a path, and has what a writer needs most in its own `references/`. Here, read the page in `docs/` that a URL names.
+- **It only states what the docs state.** A fact has its home in `docs/` ([write-docs](.agents/skills/write-docs/SKILL.md)); the skill has the workflow, the rules and a short reference. Change both when the hook-file format or a measured factor changes.
+- **Its YAML is checked.** The host unit tests validate every hook file and hook collection in its `yaml` blocks, so write an example as a whole collection where possible.
+- **Its factors are rounded** from `docs/performance.md` ("about 5x", "up to 2x"), without measured times.
+- **To validate a hook file**, without a device: `uv run frooky --validate <hook file>...`
 
 **A rule the user states about the project** (an architecture decision, a convention, a rule for the hook-file format or the docs) **goes into this file, the `AGENTS.md` of a component or the matching skill**, where every tool and contributor finds it: not only into the private memory of one tool.

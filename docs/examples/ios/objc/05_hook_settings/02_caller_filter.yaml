@@ -13,6 +13,7 @@ metadata:
 
 hookCollections:
   # MASTestApp.debug.dylib in a Debug build, MASTestApp in a Release build
+  # Docs: https://developer.apple.com/documentation/foundation/userdefaults/set(_:forkey:)-8ab6d?language=objc
   - objcClass: NSUserDefaults
     settings:
       callerFilter: { startsWith: MASTestApp }

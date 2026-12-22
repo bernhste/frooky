@@ -9,7 +9,7 @@ from . import __version__
 from .runner.options import RunnerOptions
 
 
-def _add_common_args(parser: argparse.ArgumentParser) -> None:
+def _add_common_args(parser: argparse.ArgumentParser, require_target: bool) -> None:
     device_group = parser.add_argument_group("device selection")
     device_group.add_argument("-D", "-s", "--device", metavar="ID", help="Connect to device with the given ID, e.g. the adb serial `emulator-5554`")
     device_group.add_argument("-U", "--usb", action="store_true", help="Connect to USB device; asks which one if several are attached")
@@ -43,7 +43,7 @@ def _add_common_args(parser: argparse.ArgumentParser) -> None:
         help="Load SCRIPT before the frooky agent is run (can be specified multiple times)",
     )
 
-    target_group = parser.add_mutually_exclusive_group(required=True)
+    target_group = parser.add_mutually_exclusive_group(required=require_target)
     target_group.add_argument("-F", "--attach-frontmost", action="store_true", help="Attach to frontmost application")
     target_group.add_argument("-n", "--attach-name", metavar="NAME", help="Attach to NAME")
     target_group.add_argument("-N", "--attach-identifier", metavar="IDENTIFIER", help="Attach to IDENTIFIER")
@@ -51,6 +51,7 @@ def _add_common_args(parser: argparse.ArgumentParser) -> None:
     target_group.add_argument("-f", "--file", dest="spawn", metavar="TARGET", help="spawn TARGET")
 
     parser.add_argument("hooks", nargs="+", help="Path(s) to your input hook YAML file(s)")
+    parser.add_argument("--validate", action="store_true", default=False, help="Check the hook files and exit. Needs no device and no app")
     parser.add_argument("-o", "--output", metavar="PATH", help="File PATH for the frooky event log, see --format (default: output.ndjson, or output.json with --format json)")
     parser.add_argument("-e", "--print-events", action="store_true", default=False, help="Print the captured events to the terminal")
     event_fields = parser.add_mutually_exclusive_group()
@@ -89,7 +90,7 @@ def _add_common_args(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def build_parser() -> argparse.ArgumentParser:
+def build_parser(require_target: bool = True) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="frooky", description="Run Frooky hooks using Frida's Python bindings.")
 
     # Only Python 3.14 and later has it.
@@ -101,7 +102,7 @@ def build_parser() -> argparse.ArgumentParser:
         version=f"frooky {__version__}",
     )
 
-    _add_common_args(parser)
+    _add_common_args(parser, require_target)
 
     return parser
 
@@ -179,13 +180,33 @@ def _build_runner_options(args: argparse.Namespace, hook_paths: list[Path], scri
     )
 
 
+def _validate_hook_files(hook_paths: list[Path]) -> int:
+    from .runner.config import load_hook_config
+
+    invalid = 0
+    for hook_path in hook_paths:
+        try:
+            load_hook_config(hook_path)
+        except ValueError as err:
+            print(err)
+            invalid += 1
+        else:
+            print(f"Valid hook file {hook_path.name}")
+    return 1 if invalid else 0
+
+
 def main() -> int:
-    parser = build_parser()
+    # argparse can't make the target optional for one option, so the parser is built without that requirement.
+    validate = "--validate" in sys.argv[1:]
+    parser = build_parser(require_target=not validate)
     if len(sys.argv) == 1:
         parser.print_help()
         sys.exit(1)
 
     args = parser.parse_args()
+    if validate:
+        return _validate_hook_files(_resolve_paths(parser, args.hooks, "Hooks file"))
+
     if args.output is None:
         args.output = default_output_path(args.output_format)
 

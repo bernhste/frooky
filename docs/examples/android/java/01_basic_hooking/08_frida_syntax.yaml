@@ -60,6 +60,7 @@ hookCollections:
         params: ["[Ljava.lang.String;"]     # java.lang.String...
 
   # A class wildcard: the `$` only matches nested classes, while a `.` would match them too.
+  # Docs: https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec.Builder
   - javaClass: android.security.keystore.KeyGenParameterSpec$*
     hooks:
       - setKeySize

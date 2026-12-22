@@ -93,7 +93,7 @@ uv run frooky -H host.docker.internal:27042 -n Gadget -e -vv hooks.yaml
 - Appium session errors in integration tests: the host relay can drop connections, and the tests retry a few times. Check that Appium is running on the host (`curl $APPIUM_URL/status`) and that the required driver (`uiautomator2` or `xcuitest`) is installed on the host (`appium driver list --installed`).
 - **Agent changes have no effect:** `frooky/agent/dist/agent-<platform>.js` is stale. Rebuild it.
 - **Import errors or the wrong `frooky`:** `which frooky` must point into the venv, not a global install.
-- **Hook file rejected:** the Python host validates hook files against `frooky/frooky-config.schema.json` in `frooky/runner/config.py` (see the `write-hook-file` skill).
+- **Hook file rejected:** the Python host validates hook files against `frooky/frooky-config.schema.json` in `frooky/runner/config.py` (see "Validate" in `skills/frooky/references/run.md`).
 - **Hooks not firing:** run `frooky -vv` for agent debug logs. Hooks whose class or module hasn't loaded show up as `waiting` in the status bar; they are installed when it loads, so a waiting hook usually means a misspelled name or code the app hasn't run yet.
 - **Cannot connect or cannot hook:** check each layer in order:
 

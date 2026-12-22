@@ -68,10 +68,23 @@ hooks:
 
 frooky checks a hook file against its [JSON schema](./schema/frooky-config.schema.json) before it connects to the device. An unknown key, e.g. a misspelled `callerFilters`, or an invalid value rejects the file with a message that names the field. Only `metadata` may contain fields of your own.
 
+`--validate` only does this check, without a device and an app:
+
+```bash
+frooky --validate hooks.yaml crypto.yaml
+```
+
+```text
+Valid hook file hooks.yaml
+Invalid hook file crypto.yaml: hookCollections[0].settings: Additional properties are not allowed ('callerFilters' was unexpected)
+```
+
+It exits with `1` if a file is invalid. A valid file can still name a class, method or symbol that the app doesn't have: frooky reports those as [`not found` or `waiting`](./cli.md#if-nothing-is-recorded) when it runs.
+
 Editors can use the schema for autocompletion, e.g. VS Code with the [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml) and this first line in the hook file:
 
 ```yaml
-# yaml-language-server: $schema=https://raw.githubusercontent.com/bernhste/frooky/main/docs/schema/frooky-config.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/frooky-org/frooky/main/docs/schema/frooky-config.schema.json
 ```
 
 ### YAML Rules

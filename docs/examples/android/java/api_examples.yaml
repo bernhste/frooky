@@ -1,14 +1,11 @@
-schemaVersion: 1
-
 metadata:
-  name: Android Hook Examples
-  platform: Android
+  name: "API Examples (Android, Java)"
   description: |
     Hooks on Java APIs that most Android apps use: preferences, databases, intents, files, logging, crypto
     and networking. Each hook collection shows one feature of a Java hook declaration.
-  category: GENERAL
-  author: frooky dev team
   version: 1
+  author: frooky dev
+  platform: Android
 
 # Target: any app, e.g. the Phone or Clock app. All classes are framework classes.
 # Run:    frooky -U -f com.google.android.deskclock docs/examples/android/java/api_examples.yaml -e
@@ -28,157 +25,158 @@ hookCollections:
   # Docs: https://developer.android.com/reference/android/app/AlertDialog.Builder
   - javaClass: android.app.AlertDialog.Builder
     hooks:
-    - $init
-    - setTitle
-    - setMessage
+      - $init
+      - setTitle
+      - setMessage
 
   # Short form with settings: the `byte[]` arguments and return values of every overload as text.
   # Docs: https://developer.android.com/reference/javax/crypto/Cipher#doFinal(byte[])
   - javaClass: javax.crypto.Cipher
     hooks:
-    - [doFinal, { byteFormat: string }]
+      - [doFinal, { byteFormat: string }]
 
   # Long form, with its own settings: who starts which activity.
   # Docs: https://developer.android.com/reference/android/app/Activity#startActivity(android.content.Intent)
   - javaClass: android.app.Activity
     hooks:
-    - method: startActivity
-      settings:
-        javaStackTrace: true
-        maxStackFrames: 5
+      - method: startActivity
+        settings:
+          javaStackTrace: true
+          maxStackFrames: 5
 
-  # Only some overloads, by their parameter types: unnamed, and named for context in the events.
+  # Only some overloads, by their parameter types. The names give context in the events.
   # Docs: https://developer.android.com/reference/android/content/Intent#putExtra(java.lang.String,%20java.lang.String)
   - javaClass: android.content.Intent
     hooks:
-    - method: putExtra
-      params:
-      - java.lang.String
-      - java.lang.String
-    - method: putExtra
-      params:
-      - [java.lang.String, name]
-      - [boolean, value]
-    - method: putExtra
-      params:
-      - [java.lang.String, name]
-      - ["byte[]", value]
+      - method: putExtra
+        params:
+          - [java.lang.String, name]
+          - [java.lang.String, value]
+      - method: putExtra
+        params:
+          - [java.lang.String, name]
+          - [boolean, value]
+      - method: putExtra
+        params:
+          - [java.lang.String, name]
+          - ["byte[]", value]
 
   # A static method. `constant` with a map, as several Log constants share a value.
   # Docs: https://developer.android.com/reference/android/util/Log#println(int,%20java.lang.String,%20java.lang.String)
   - javaClass: android.util.Log
     hooks:
-    - method: println
-      params:
-      - [int, priority, { decoder: { constant: { VERBOSE: 2, DEBUG: 3, INFO: 4, WARN: 5, ERROR: 6, ASSERT: 7 } } }]
-      - [java.lang.String, tag]
-      - [java.lang.String, msg]
+      - method: println
+        params:
+          - [int, priority, { decoder: { constant: { VERBOSE: 2, DEBUG: 3, INFO: 4, WARN: 5, ERROR: 6, ASSERT: 7 } } }]
+          - [java.lang.String, tag]
+          - [java.lang.String, msg]
 
   # A method wildcard: putString, putInt, putBoolean, ...
   # Docs: https://developer.android.com/reference/android/content/SharedPreferences.Editor
   - javaClass: android.app.SharedPreferencesImpl$EditorImpl
     hooks:
-    - put*
+      - put*
 
   # A class wildcard: SecretKeySpec, PBEKeySpec, DESKeySpec, ...
   # Docs: https://developer.android.com/reference/javax/crypto/spec/package-summary
   - javaClass: javax.crypto.spec.*KeySpec
     hooks:
-    - $init
+      - $init
 
   # `**` matches across package segments: android.database.sqlite.SQLiteStatement.
   # Docs: https://developer.android.com/reference/android/database/sqlite/SQLiteStatement
   - javaClass: android.**.SQLiteStatement
     hooks:
-    - execute*
-    - simpleQuery*
+      - execute*
+      - simpleQuery*
 
   # An inherited method: only calls on a Bundle, not on a PersistableBundle; declaringClass BaseBundle.
   # Docs: https://developer.android.com/reference/android/os/BaseBundle#putString(java.lang.String,%20java.lang.String)
   - javaClass: android.os.Bundle
     hooks:
-    - putString
+      - putString
 
   # ---- Parameters and return values ----
 
   # The forms of a parameter: type, [type, name], [type, {settings}], [type, name, {settings}] and the long form.
+  # A parameter without a name has none in the event. In your own file, name them and use one form.
   # Docs: https://developer.android.com/reference/android/database/sqlite/SQLiteDatabase#query(java.lang.String,%20java.lang.String[],%20java.lang.String,%20java.lang.String[],%20java.lang.String,%20java.lang.String,%20java.lang.String)
   - javaClass: android.database.sqlite.SQLiteDatabase
     hooks:
-    - method: query
-      params:
-      - [java.lang.String, table]
-      - ["java.lang.String[]", { maxItems: 20 }]
-      - [java.lang.String, selection, { maxLength: 1000 }]
-      - { type: "java.lang.String[]", name: selectionArgs, settings: { maxItems: 20 } }
-      - java.lang.String
-      - java.lang.String
-      - [java.lang.String, orderBy]
+      - method: query
+        params:
+          - [java.lang.String, table]
+          - ["java.lang.String[]", { maxItems: 20 }]
+          - [java.lang.String, selection, { maxLength: 1000 }]
+          - { type: "java.lang.String[]", name: selectionArgs, settings: { maxItems: 20 } }
+          - java.lang.String
+          - java.lang.String
+          - [java.lang.String, orderBy]
 
   # `returns` has the decoder settings of the return value: the flags of an Intent by name.
   # Docs: https://developer.android.com/reference/android/content/Intent#getFlags()
   - javaClass: android.content.Intent
     hooks:
-    - method: getFlags
-      params: []
-      returns: { decoder: { bitmask: { fields: "FLAG_*" } } }
+      - method: getFlags
+        params: []
+        returns: { decoder: { bitmask: { fields: "FLAG_*" } } }
 
   # `direction: out`: `buf` is written by the call, so it is decoded on return.
   # Docs: https://developer.android.com/reference/java/security/MessageDigest#digest(byte[],%20int,%20int)
   - javaClass: java.security.MessageDigest
     hooks:
-    - method: digest
-      params:
-      - ["byte[]", buf, { direction: out, decoder: hex }]
-      - [int, offset]
-      - [int, len]
+      - method: digest
+        params:
+          - ["byte[]", buf, { direction: out, decoder: hex }]
+          - [int, offset]
+          - [int, len]
 
   # `direction: inout`: the buffer before and after the call fills it with random bytes.
   # Docs: https://developer.android.com/reference/java/security/SecureRandom#nextBytes(byte[])
   - javaClass: java.security.SecureRandom
     hooks:
-    - method: nextBytes
-      params:
-      - ["byte[]", bytes, { direction: inout, decoder: hex, maxLength: 32 }]
+      - method: nextBytes
+        params:
+          - ["byte[]", bytes, { direction: inout, decoder: hex, maxLength: 32 }]
 
   # `offset` and `length` select the slice of an array a method uses: by the names of other parameters, ...
   # Docs: https://developer.android.com/reference/java/io/FileOutputStream#write(byte[],%20int,%20int)
   - javaClass: java.io.FileOutputStream
     hooks:
-    - method: write
-      params:
-      - ["byte[]", b, { decoder: string, slice: { offset: off, length: len }, maxLength: 200 }]
-      - [int, off]
-      - [int, len]
+      - method: write
+        params:
+          - ["byte[]", b, { decoder: string, slice: { offset: off, length: len }, maxLength: 200 }]
+          - [int, off]
+          - [int, len]
 
   # ... by the return value (`$ret`), for a buffer the call fills (`direction: out`): the bytes read from a file, ...
   # Docs: https://developer.android.com/reference/java/io/FileInputStream#read(byte[],%20int,%20int)
   - javaClass: java.io.FileInputStream
     hooks:
-    - method: read
-      params:
-      - ["byte[]", b, { direction: out, decoder: string, slice: { offset: off, length: $ret }, maxLength: 200 }]
-      - [int, off]
-      - [int, len]
+      - method: read
+        params:
+          - ["byte[]", b, { direction: out, decoder: string, slice: { offset: off, length: $ret }, maxLength: 200 }]
+          - [int, off]
+          - [int, len]
 
   # ... or by a number: the first 4 bytes of the data a digest is updated with.
   # Docs: https://developer.android.com/reference/java/security/MessageDigest#update(byte[])
   - javaClass: java.security.MessageDigest
     hooks:
-    - method: update
-      params:
-      - ["byte[]", input, { decoder: hex, slice: { length: 4 } }]
+      - method: update
+        params:
+          - ["byte[]", input, { decoder: hex, slice: { length: 4 } }]
 
   # A call that throws has an `exception` instead of a `returnValue`, e.g. for a class that doesn't exist.
   # Docs: https://developer.android.com/reference/java/lang/Class#forName(java.lang.String,%20boolean,%20java.lang.ClassLoader)
   - javaClass: java.lang.Class
     hooks:
-    - method: forName
-      params:
-      - [java.lang.String, name]
-      - [boolean, initialize]
-      - [java.lang.ClassLoader, loader, { decoder: hashCode }]
-      returns: { decoder: string }
+      - method: forName
+        params:
+          - [java.lang.String, name]
+          - [boolean, initialize]
+          - [java.lang.ClassLoader, loader, { decoder: hashCode }]
+        returns: { decoder: string }
 
   # ---- Decoders ----
 
@@ -186,46 +184,46 @@ hookCollections:
   # Docs: https://developer.android.com/reference/android/util/Base64#decode(java.lang.String,%20int)
   - javaClass: android.util.Base64
     hooks:
-    - method: decode
-      params:
-      - [java.lang.String, str, { decoder: base64 }]
-      - [int, flags, { decoder: { bitmask: { fields: "*" } } }]
-      returns: { decoder: string }
+      - method: decode
+        params:
+          - [java.lang.String, str, { decoder: base64 }]
+          - [int, flags, { decoder: { bitmask: { fields: "*" } } }]
+        returns: { decoder: string }
 
   # `constant` with `fields`, and `hashCode` to tell keys apart without decoding them.
   # Docs: https://developer.android.com/reference/javax/crypto/Cipher#init(int,%20java.security.Key)
   - javaClass: javax.crypto.Cipher
     hooks:
-    - method: init
-      params:
-      - [int, opmode, { decoder: { constant: { fields: "*_MODE" } } }]
-      - [java.security.Key, key, { decoder: hashCode }]
+      - method: init
+        params:
+          - [int, opmode, { decoder: { constant: { fields: "*_MODE" } } }]
+          - [java.security.Key, key, { decoder: hashCode }]
 
   # `decoder: bitmask` with the constants of another class (`class`): the purposes of a Keystore key.
   # Docs: https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec.Builder#Builder(java.lang.String,%20int)
   - javaClass: android.security.keystore.KeyGenParameterSpec.Builder
     hooks:
-    - method: $init
-      params:
-      - [java.lang.String, keystoreAlias]
-      - [int, purposes, { decoder: { bitmask: { class: android.security.keystore.KeyProperties, fields: "PURPOSE_*" } } }]
+      - method: $init
+        params:
+          - [java.lang.String, keystoreAlias]
+          - [int, purposes, { decoder: { bitmask: { class: android.security.keystore.KeyProperties, fields: "PURPOSE_*" } } }]
 
   # `decoder: getters`: the parts of a parsed Uri by its getters.
   # Docs: https://developer.android.com/reference/android/net/Uri#parse(java.lang.String)
   - javaClass: android.net.Uri
     hooks:
-    - method: parse
-      params:
-      - [java.lang.String, uriString]
-      returns: { decoder: getters }
+      - method: parse
+        params:
+          - [java.lang.String, uriString]
+        returns: { decoder: getters }
 
   # `maxDepth` and `maxItems` limit nested and long values: the extras of the Intent a broadcast is sent with.
   # Docs: https://developer.android.com/reference/android/content/ContextWrapper#sendBroadcast(android.content.Intent)
   - javaClass: android.content.ContextWrapper
     hooks:
-    - method: sendBroadcast
-      params:
-      - [android.content.Intent, intent, { maxDepth: 3, maxItems: 20 }]
+      - method: sendBroadcast
+        params:
+          - [android.content.Intent, intent, { maxDepth: 3, maxItems: 20 }]
 
   # ---- Filters and stack traces ----
 
@@ -233,19 +231,19 @@ hookCollections:
   # Docs: https://developer.android.com/reference/android/content/SharedPreferences#getString(java.lang.String,%20java.lang.String)
   - javaClass: android.app.SharedPreferencesImpl
     hooks:
-    - method: getString
-      params:
-      - [java.lang.String, key, { argFilter: { matches: "(token|secret|password|key|id)|^pref_" } }]
-      - [java.lang.String, defValue]
+      - method: getString
+        params:
+          - [java.lang.String, key, { argFilter: { matches: "(token|secret|password|key|id)|^pref_" } }]
+          - [java.lang.String, defValue]
 
   # `argFilter: { max: ... }`: only connections to well-known ports.
   # Docs: https://developer.android.com/reference/java/net/InetSocketAddress#InetSocketAddress(java.lang.String,%20int)
   - javaClass: java.net.InetSocketAddress
     hooks:
-    - method: $init
-      params:
-      - [java.net.InetAddress, addr]
-      - [int, port, { argFilter: { max: 1024 } }]
+      - method: $init
+        params:
+          - [java.net.InetAddress, addr]
+          - [int, port, { argFilter: { max: 1024 } }]
 
   # `callerFilter`: only calls from code outside the Android framework, with their stack trace.
   # Docs: https://developer.android.com/reference/android/provider/Settings.Secure#getString(android.content.ContentResolver,%20java.lang.String)
@@ -255,10 +253,10 @@ hookCollections:
       callerFilter:
         matches: '^(?!(android|androidx|com\.android\.internal|java|javax|kotlin|kotlinx|dalvik|libcore|sun)\.)'
     hooks:
-    - method: getString
-      params:
-      - [android.content.ContentResolver, resolver, { decoder: hashCode }]
-      - [java.lang.String, name]
+      - method: getString
+        params:
+          - [android.content.ContentResolver, resolver, { decoder: hashCode }]
+          - [java.lang.String, name]
 
   # ---- Several hooks on one method ----
 
@@ -266,12 +264,12 @@ hookCollections:
   # Docs: https://developer.android.com/reference/android/database/sqlite/SQLiteDatabase#execSQL(java.lang.String)
   - javaClass: android.database.sqlite.SQLiteDatabase
     hooks:
-    - method: execSQL
-      params:
-      - [java.lang.String, sql]
-    - method: execSQL
-      settings:
-        javaStackTrace: true
-        maxStackFrames: 3
-      params:
-      - [java.lang.String, changing, { argFilter: { matches: "^\\s*(INSERT|UPDATE|DELETE|DROP|ALTER)" } }]
+      - method: execSQL
+        params:
+          - [java.lang.String, sql]
+      - method: execSQL
+        settings:
+          javaStackTrace: true
+          maxStackFrames: 3
+        params:
+          - [java.lang.String, changing, { argFilter: { matches: "^\\s*(INSERT|UPDATE|DELETE|DROP|ALTER)" } }]

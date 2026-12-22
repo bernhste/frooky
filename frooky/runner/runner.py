@@ -240,8 +240,11 @@ class FrookyRunner:
         # Daemon thread so a deadlocked agent cannot block exit.
         thread = threading.Thread(target=detach, name="frooky-detach", daemon=True)
         thread.start()
-        with suppress(KeyboardInterrupt):
-            thread.join(DETACH_TIMEOUT_SECONDS)
+        # Another Ctrl+C ends a join early. Stopping then would skip the agent's safe unhooking.
+        deadline = time.monotonic() + DETACH_TIMEOUT_SECONDS
+        while thread.is_alive() and (remaining := deadline - time.monotonic()) > 0:
+            with suppress(KeyboardInterrupt):
+                thread.join(remaining)
         return not thread.is_alive()
 
     def _kill_unresumed_spawn(self) -> None:

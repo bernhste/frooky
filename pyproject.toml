@@ -48,9 +48,9 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/cpholguera/frooky"
-Repository = "https://github.com/cpholguera/frooky"
-"Bug Tracker" = "https://github.com/cpholguera/frooky/issues"
+Homepage = "https://github.com/frooky-org/frooky"
+Repository = "https://github.com/frooky-org/frooky"
+"Bug Tracker" = "https://github.com/frooky-org/frooky/issues"
 
 [project.scripts]
 frooky = "frooky.cli:main"

@@ -19,6 +19,7 @@ What applies to every platform and language.
 | --------------------------------------------------------- | ------------------------------------------------------ |
 | [frooky for Frida Users](./frida-users.md)                | Frida's calls and their hook-file equivalents          |
 | [Hook Files](./hook-files.md)                             | Structure, parameters, return values, settings         |
+| [Skill for AI agents](../skills/README.md)                | Rules for good hook files, and a skill for AI agents   |
 | [Decoders](./decoders.md)                                 | Decoder settings, and the decoders of all languages    |
 | [Set Values](./set-values.md)                             | `set`: give the app another value                      |
 | [Filters and Stack Traces](./filters-and-stack-traces.md) | `argFilter`, `callerFilter`, stack traces              |

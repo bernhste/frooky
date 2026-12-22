@@ -26,7 +26,7 @@ GitHub release notes, written for frooky users, use a `# vX.Y.Z` heading and the
 
 ## Benchmark tables
 
-Show every benchmark result in this one style, as in the [v0.11.0 release notes](https://github.com/bernhste/frooky/releases/tag/v0.11.0): in replies, commit messages, release notes and docs.
+Show every benchmark result in this one style, as in the [v0.11.0 release notes](https://github.com/frooky-org/frooky/releases/tag/v0.11.0): in replies, commit messages, release notes and docs.
 
 ```markdown
 Time per hooked call in µs, before and now:

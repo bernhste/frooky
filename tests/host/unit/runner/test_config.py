@@ -1,8 +1,11 @@
 import json
+import re
+import textwrap
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+import yaml
 
 from frooky.runner.config import (
     compile_user_script,
@@ -14,6 +17,7 @@ from frooky.runner.config import (
     validate_hook_config,
 )
 from frooky.runner.hook_file_hints import _VALUE_SETTINGS, resolve_ref
+from frooky.runner.sdk_enums import resolve_enums
 
 
 class TestLoadHookConfigs:
@@ -88,6 +92,26 @@ class TestLoadHookConfigs:
         assert examples
         for config in load_hook_configs(examples):
             json.dumps(config)
+
+    def test_validates_the_hook_files_of_the_skill_for_users(self):
+        collection_keys = {"javaClass", "module", "objcClass", "swiftClass", "swiftStruct", "swiftEnum"}
+        pages = sorted((Path(__file__).parents[4] / "skills" / "frooky").rglob("*.md"))
+        validated = 0
+        for page in pages:
+            for number, block in enumerate(re.findall(r"^ *```yaml\n(.*?)^ *```", page.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL), 1):
+                content = yaml.safe_load(textwrap.dedent(block))
+                if isinstance(content, list) and all(isinstance(item, dict) and collection_keys & item.keys() for item in content):
+                    content = {"hookCollections": content}
+                # Other blocks are single hooks, parameters or settings, which aren't valid on their own.
+                if not (isinstance(content, dict) and "hookCollections" in content):
+                    continue
+                try:
+                    resolve_enums(validate_hook_config(content))
+                except ValueError as error:
+                    pytest.fail(f"{page.name}, yaml block {number}: {error}")
+                validated += 1
+
+        assert validated >= 14
 
     def test_loads_deprecated_json_file_and_warns(self, tmp_path, caplog):
         hook_file = tmp_path / "hooks.json"

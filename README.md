@@ -13,7 +13,7 @@
   '------'      '-------'      '------'       Runtime: QuickJS
 ```
 
-![PyPI - Version](https://img.shields.io/pypi/v/frooky?color=fuchsia) [![Verify host](https://github.com/bernhste/frooky/actions/workflows/verify-host.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/verify-host.yml) [![Test Android](https://github.com/bernhste/frooky/actions/workflows/test-android.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/test-android.yml) [![Test host iOS](https://github.com/bernhste/frooky/actions/workflows/test-host-ios.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/test-host-ios.yml) [![Test agent iOS](https://github.com/bernhste/frooky/actions/workflows/test-agent-ios.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/test-agent-ios.yml)
+![PyPI - Version](https://img.shields.io/pypi/v/frooky?color=fuchsia) [![Verify host](https://github.com/frooky-org/frooky/actions/workflows/verify-host.yml/badge.svg)](https://github.com/frooky-org/frooky/actions/workflows/verify-host.yml) [![Test Android](https://github.com/frooky-org/frooky/actions/workflows/test-android.yml/badge.svg)](https://github.com/frooky-org/frooky/actions/workflows/test-android.yml) [![Test host iOS](https://github.com/frooky-org/frooky/actions/workflows/test-host-ios.yml/badge.svg)](https://github.com/frooky-org/frooky/actions/workflows/test-host-ios.yml) [![Test agent iOS](https://github.com/frooky-org/frooky/actions/workflows/test-agent-ios.yml/badge.svg)](https://github.com/frooky-org/frooky/actions/workflows/test-agent-ios.yml)
 
 frooky is a [Frida](https://www.frida.re/)-based dynamic analysis tool for Android and iOS apps. You bring a Frida target and declare in a YAML file what to hook. frooky takes care of the rest and records every call as JSON.
 
@@ -95,7 +95,7 @@ pip install frooky
 To build it yourself, you need [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org):
 
 ```bash
-git clone https://github.com/bernhste/frooky.git
+git clone https://github.com/frooky-org/frooky.git
 cd frooky
 uv run scripts/compile_agent.py
 uv run frooky -h
@@ -159,6 +159,7 @@ The [documentation](./docs/README.md) lists all pages by topic, platform and lan
 - [frooky for Frida Users](./docs/frida-users.md): Frida's calls and their hook-file equivalents
 - [Examples](./docs/examples/README.md): one hook file per feature, with the events it produces
 - [Hook Files](./docs/hook-files.md): structure, parameters, return values and all settings
+- [Skill for AI agents](./skills/README.md): rules for hook files that are readable, quiet and fast, for you and for a coding agent
 - [frooky on Android](./docs/android.md) and [frooky on iOS](./docs/ios.md): setups and limits
 - [Filters and Stack Traces](./docs/filters-and-stack-traces.md): record only certain calls, and where they come from
 - [Startup and Stability](./docs/startup-and-stability.md): early hooking, performance, crashes
