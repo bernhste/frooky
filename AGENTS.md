@@ -1,6 +1,6 @@
 # AGENTS.md
 
-frooky is a Frida-based dynamic analysis tool for Android and iOS apps. Users describe hooks in YAML hook files; frooky injects a TypeScript Frida agent into the target app and writes captured events as NDJSON. Its goals and non-goals are in [docs/design-goals.md](docs/design-goals.md): check new features against them.
+frooky is a Frida-based dynamic analysis tool for Android and iOS apps. Users describe hooks in YAML hook files; frooky injects a TypeScript Frida agent into the target app and writes captured events as NDJSON. Its use cases, goals and non-goals are in [docs/design-goals.md](docs/design-goals.md): check new features against them.
 
 Two components, each with its own build and tests:
 

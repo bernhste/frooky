@@ -47,8 +47,8 @@ What applies to every platform and language.
 
 ## Background
 
-| Page                                         | Content                                          |
-| -------------------------------------------- | ------------------------------------------------ |
-| [Design Goals](./design-goals.md)            | Goals and non-goals, and how frooky pursues them |
-| [Under the Hood](./under-the-hood/README.md) | How frooky works internally                      |
-| [Development](./develop.md)                  | Building, testing and releasing frooky           |
+| Page                                         | Content                                                     |
+| -------------------------------------------- | ----------------------------------------------------------- |
+| [Design Goals](./design-goals.md)            | Use cases, goals and non-goals, and how frooky pursues them |
+| [Under the Hood](./under-the-hood/README.md) | How frooky works internally                                 |
+| [Development](./develop.md)                  | Building, testing and releasing frooky                      |

@@ -15,7 +15,7 @@ Each fact has **one** home. Everywhere else, link to it.
 | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
 | What frooky is, one input/output example, installation, usage, platforms                             | `README.md`                                            |
 | Index: general, platforms, languages                                                                 | `docs/README.md`                                       |
-| Goals and non-goals                                                                                  | `docs/design-goals.md`                                 |
+| Use cases, goals and non-goals                                                                       | `docs/design-goals.md`                                 |
 | File structure, YAML rules, parameters, return values, precedence, **the settings table**            | `docs/hook-files.md`                                   |
 | What one kind of hook can match                                                                      | `docs/<java\|native\|objc\|swift>-hook-declaration.md` |
 | Decoder settings and decoders of all hooks                                                           | `docs/decoders.md`                                     |
@@ -65,7 +65,8 @@ Say what to do before why. Leave internals, e.g. class names of the agent, to Un
   - Blaming other tools, e.g. "Frida pitfalls". Describe the situation, e.g. "classes that load later", not whose fault it is.
 - **Correct:** check each statement against the code or a run, and describe only the current behavior. Say it if something isn't tested. Copy output from a real run.
 - **Design goals are intent:** `docs/design-goals.md` and its excerpt in the README say what frooky is intended to be, and how it gets there. Word a goal as a goal ("should"), not as an achievement, and don't compare frooky with other tools.
-- **In line with the design goals:** frooky observes. It isn't presented as a tool to bypass protections or to deobfuscate; that is what a user's own `-l` script or other tools are for. Future plans are named as ideas, not promises.
+- **In line with the design goals:** frooky observes. It isn't presented as a tool to bypass protections, to deobfuscate or to judge what it records (no findings, no severity); that is what a user's own `-l` script or other tools are for. Future plans are named as ideas, not promises.
+- **Use cases:** `docs/design-goals.md` lists what frooky is used for, and the tools that could read its events. The README names only the main ones, in one sentence, and links there. A new use case goes into that table, not into the README.
 - **No duplicates of changing facts:** versions, limits and timings have one home. A page that depends on them links there.
 
 ## Formatting

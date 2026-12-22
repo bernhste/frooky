@@ -1,9 +1,11 @@
 # Design Goals
 
-What frooky is intended to be, and how it should get there. New features are decided by these goals.
+What frooky is used for, what it is intended to be, and how it should get there. New features are decided by these goals.
 
 <!-- TOC -->
 
+- [Use Cases](#use-cases)
+  - [Tools That Read the Events](#tools-that-read-the-events)
 - [Goals](#goals)
   - [Structured Input and Output](#structured-input-and-output)
   - [Handle Known Quirks and Pitfalls](#handle-known-quirks-and-pitfalls)
@@ -15,6 +17,29 @@ What frooky is intended to be, and how it should get there. New features are dec
 - [Non-Goals](#non-goals)
 
 <!-- /TOC -->
+
+## Use Cases
+
+frooky records what an app does at runtime. The [goals](#goals) follow from what these use cases need.
+
+| Use case                         | How frooky is used                                                                                                                                                           |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Penetration test**             | Hook a method or function with a few lines, and see when the app calls it and with which arguments.                                                                          |
+| **Development**                  | Check what your own app really does at runtime, e.g. which algorithm a library ends up using or what an SDK stores.                                                          |
+| **Reproducible test**            | A hook file and its events describe a test that others can repeat, e.g. the demos of the [OWASP MASTG](https://mas.owasp.org/MASTG/).                                        |
+| **Privacy and SDK review**       | [Stack traces](./filters-and-stack-traces.md#stack-traces) and [caller filters](./filters-and-stack-traces.md#caller-filters) show which library of an app reads which data. |
+| **Malware analysis**             | Record how a sample interacts with the platform and its APIs, e.g. which files it opens, what it encrypts and where it connects to.                                          |
+| **Hooks written by an AI agent** | With the [skill for AI agents](../skills/frooky/SKILL.md), a coding agent writes the hook file for a question, runs frooky and reads the events.                             |
+
+Malware often detects Frida, checks its own integrity or is obfuscated, and it can [change what frooky records](./security.md#the-app-is-not-trusted). Bypassing such checks isn't the focus of frooky, see the [non-goals](#non-goals): load [your own script](./cli.md#custom-scripts) with `-l` for it.
+
+### Tools That Read the Events
+
+Other tools can write the hook files and read the events. frooky itself doesn't [judge what it records](#non-goals). These are ideas for such tools, not parts of frooky:
+
+- **Vulnerability scanner (DAST):** hook files per risk, and rules that find patterns in the events, e.g. plaintext or a weak cipher.
+- **Check in CI:** the same rules, as pass or fail for every build of an app.
+- **Event viewer:** a timeline of the events while the app runs.
 
 ## Goals
 
@@ -108,5 +133,6 @@ See [Tested Environments](./develop.md#tested-environments) for the Android and 
 ## Non-Goals
 
 - **Bypassing protections.** frooky can record that an app checks for root or Frida, and [which call ended the app](./startup-and-stability.md#why-the-session-ended). Hiding Frida, disabling certificate pinning or removing anti-tampering is left to [your own script](./cli.md#custom-scripts).
+- **Judging the events.** frooky records that an app encrypts with `AES/ECB/PKCS5Padding`. Whether this is a finding is decided by whoever reads the events: a person, or a [tool with rules](#tools-that-read-the-events), which is a project of its own.
 - **Deobfuscation.** frooky hooks the names and offsets in the hook file. In an obfuscated app, they have to be found with other tools first.
 - **Complex instrumentation.** A hook file can [set](./set-values.md) an argument or a return value to a fixed value, but frooky is meant to record. Anything beyond that, e.g. a value computed from the others, a call that isn't made at all, or a patched class, belongs in [your own script](./cli.md#custom-scripts).
