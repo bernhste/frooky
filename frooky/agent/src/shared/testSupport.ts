@@ -1,3 +1,4 @@
+import { cModuleUnavailableReason } from "../gum/cModule";
 import { isJsThread, runOnJsThread } from "./jsThread";
 import { CURRENT_PLATFORM } from "./platform";
 import { sleepMilliseconds } from "./utils";
@@ -88,7 +89,7 @@ export function writeSockaddrFamily(address: NativePointer, family: number, leng
   }
 }
 
-export const canCompileCModule = Process.codeSigningPolicy === "optional";
+export const canCompileCModule = cModuleUnavailableReason() === undefined;
 
 export function describeWithCModule(name: string, fn: () => void): void {
   (canCompileCModule ? describe : describe.skip)(name, fn);

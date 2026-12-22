@@ -232,7 +232,7 @@ DEBUG  Caller filter on -[NSString length]: checked in native code
 DEBUG  Caller filter on -[NSUserDefaults setObject:forKey:]: checked in JS, as a hook records stack traces
 ```
 
-If the CModule can't be compiled, every method gets the JS listener.
+If the CModule can't be compiled, as on an iPhone without a jailbreak, every method gets the JS listener, see [Compiled C Code](./README.md#compiled-c-code).
 
 **Sources:**
 

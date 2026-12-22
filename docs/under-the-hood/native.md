@@ -357,7 +357,7 @@ DEBUG  Caller filter on libc.so!malloc: checked in JS, as a hook records native 
 DEBUG  Caller filter on libc.so!free: checked in native code
 ```
 
-If the CModule can't be compiled, every function falls back to the JS listener. The hook statistics (`s` key) count the calls dropped by either listener in the `Filtered` column.
+If the CModule can't be compiled, as on an iPhone without a jailbreak, every function gets the JS listener, see [Compiled C Code](./README.md#compiled-c-code). The hook statistics (`s` key) count the calls dropped by either listener in the `Filtered` column.
 
 ### Keeping the Module Ranges Current
 

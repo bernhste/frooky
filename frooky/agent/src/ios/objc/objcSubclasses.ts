@@ -1,4 +1,5 @@
 import ObjC from "frida-objc-bridge";
+import { compileCModule } from "../../gum/cModule";
 
 // Uses objc_getClassList so runtime-registered classes are included, unlike ObjC.enumerateLoadedClassesSync().
 export function loadedSubclasses(base: ObjC.Object): Map<string, ObjC.Object> {
@@ -9,6 +10,8 @@ export function loadedSubclasses(base: ObjC.Object): Map<string, ObjC.Object> {
   return subclasses;
 }
 
+// Indexes the classes in native code: for ~100,000 classes about 15 times as fast as the JS index, which is built
+// where C code can't be compiled. The index is rebuilt whenever the number of classes changes.
 const SUBCLASS_INDEX_SOURCE = `
 #include <stdint.h>
 
@@ -92,31 +95,20 @@ type NativeSubclassIndex = {
   cm: CModule;
   build: NativeFunction<number, [NativePointer, NativePointer, NativePointer, NativePointer, number, number]>;
   collect: NativeFunction<number, [NativePointer, NativePointer, NativePointer, NativePointer, NativePointer, number, NativePointer, number]>;
-  buffers?: {
-    classes: NativePointer;
-    supers: NativePointer;
-    next: NativePointer;
-    buckets: NativePointer;
-    out: NativePointer;
-    filled: number;
-    bucketMask: number;
-  };
 };
 
+// All subclasses of a class, each after its superclass.
+export type SubclassIndex = (base: NativePointer) => NativePointer[];
+
 let nativeIndex: NativeSubclassIndex | null | undefined;
+let subclassIndex: SubclassIndex | undefined;
 let indexedClassCount = -1;
-let directSubclasses = new Map<string, NativePointer[]>();
 const subclassesCache = new Map<string, NativePointer[]>();
 
 function getNativeIndex(): NativeSubclassIndex | null {
   if (nativeIndex !== undefined) return nativeIndex;
-  // Without JIT or a debugger on iOS, CModule page protection faults the process rather than throwing.
-  if (Process.codeSigningPolicy === "required") {
-    nativeIndex = null;
-    return null;
-  }
   try {
-    const cm = new CModule(SUBCLASS_INDEX_SOURCE, {
+    const cm = compileCModule(SUBCLASS_INDEX_SOURCE, {
       objc_getClassList: Module.getGlobalExportByName("objc_getClassList"),
       class_getSuperclass: Module.getGlobalExportByName("class_getSuperclass"),
     });
@@ -126,7 +118,6 @@ function getNativeIndex(): NativeSubclassIndex | null {
       collect: new NativeFunction(cm.collect_subclasses, "int", ["pointer", "pointer", "pointer", "pointer", "pointer", "uint32", "pointer", "int"]),
     };
   } catch {
-    // Code signing without JIT (e.g. non-debuggable iOS devices) disallows CModule; fall back to JS.
     nativeIndex = null;
   }
   return nativeIndex;
@@ -138,78 +129,72 @@ function nextPowerOfTwo(n: number): number {
   return p;
 }
 
-function ensureSubclassIndex(): void {
+export function buildSubclassIndex(classCount: number, inJs = false): SubclassIndex {
+  const native = inJs ? null : getNativeIndex();
+  return native ? indexInNativeCode(native, classCount) : indexInJs(classCount);
+}
+
+function indexInNativeCode(native: NativeSubclassIndex, classCount: number): SubclassIndex {
+  const bucketCount = nextPowerOfTwo(Math.max(classCount * 2, 16));
+  const bucketMask = bucketCount - 1;
+  const ptrBytes = Math.max(classCount, 1) * Process.pointerSize;
+  const classes = Memory.alloc(ptrBytes);
+  const supers = Memory.alloc(ptrBytes);
+  const next = Memory.alloc(Math.max(classCount, 1) * 4);
+  const buckets = Memory.alloc(bucketCount * 4);
+  const out = Memory.alloc(ptrBytes);
+  const filled = native.build(classes, supers, next, buckets, classCount, bucketMask);
+  return (base) => {
+    const matched = native.collect(base, classes, supers, next, buckets, bucketMask, out, filled);
+    const subclasses: NativePointer[] = [];
+    for (let i = 0; i < matched; i++) subclasses.push(out.add(i * Process.pointerSize).readPointer());
+    return subclasses;
+  };
+}
+
+function indexInJs(classCount: number): SubclassIndex {
   const api = ObjC.api;
-  const count: number = api.objc_getClassList(NULL, 0);
-  if (count === indexedClassCount) return;
-
-  const native = getNativeIndex();
-  if (native) {
-    const bucketCount = nextPowerOfTwo(Math.max(count * 2, 16));
-    const bucketMask = bucketCount - 1;
-    const ptrBytes = Math.max(count, 1) * Process.pointerSize;
-    const classes = Memory.alloc(ptrBytes);
-    const supers = Memory.alloc(ptrBytes);
-    const next = Memory.alloc(Math.max(count, 1) * 4);
-    const buckets = Memory.alloc(bucketCount * 4);
-    const out = Memory.alloc(ptrBytes);
-    const filled = native.build(classes, supers, next, buckets, count, bucketMask);
-    native.buffers = { classes, supers, next, buckets, out, filled, bucketMask };
-    indexedClassCount = count;
-    subclassesCache.clear();
-    return;
-  }
-
-  const buffer = Memory.alloc(Math.max(count, 1) * Process.pointerSize);
-  // Clamp in case classes were registered concurrently, since the buffer only holds `count` entries.
-  const filled = Math.min(count, api.objc_getClassList(buffer, count) as number);
-  const children = new Map<string, NativePointer[]>();
+  const buffer = Memory.alloc(Math.max(classCount, 1) * Process.pointerSize);
+  // Clamp in case classes were registered concurrently, since the buffer only holds `classCount` entries.
+  const filled = Math.min(classCount, api.objc_getClassList(buffer, classCount) as number);
+  const directSubclasses = new Map<string, NativePointer[]>();
   for (let i = 0; i < filled; i++) {
     const objcClass = buffer.add(i * Process.pointerSize).readPointer();
     const superClass: NativePointer = api.class_getSuperclass(objcClass);
     if (superClass.isNull()) continue;
     const superKey = superClass.toString();
-    let list = children.get(superKey);
+    let list = directSubclasses.get(superKey);
     if (!list) {
       list = [];
-      children.set(superKey, list);
+      directSubclasses.set(superKey, list);
     }
     list.push(objcClass);
   }
-  indexedClassCount = count;
-  directSubclasses = children;
-  subclassesCache.clear();
-}
-
-function subclassPointers(base: NativePointer): NativePointer[] {
-  ensureSubclassIndex();
-  const baseKey = base.toString();
-  const cached = subclassesCache.get(baseKey);
-  if (cached) return cached;
-
-  const subclasses: NativePointer[] = [];
-  const native = getNativeIndex();
-  if (native?.buffers) {
-    const { classes, supers, next, buckets, out, filled, bucketMask } = native.buffers;
-    const matched = native.collect(base, classes, supers, next, buckets, bucketMask, out, filled);
-    for (let i = 0; i < matched; i++) {
-      subclasses.push(out.add(i * Process.pointerSize).readPointer());
-    }
-    subclassesCache.set(baseKey, subclasses);
-    return subclasses;
-  }
-
-  const queue = directSubclasses.get(baseKey);
-  if (queue) {
-    for (let i = 0; i < queue.length; i++) subclasses.push(queue[i]);
+  return (base) => {
+    const subclasses = [...(directSubclasses.get(base.toString()) ?? [])];
     for (let i = 0; i < subclasses.length; i++) {
       const next = directSubclasses.get(subclasses[i].toString());
       if (next) {
         for (let j = 0; j < next.length; j++) subclasses.push(next[j]);
       }
     }
+    return subclasses;
+  };
+}
+
+function subclassPointers(base: NativePointer): NativePointer[] {
+  const classCount: number = ObjC.api.objc_getClassList(NULL, 0);
+  if (!subclassIndex || classCount !== indexedClassCount) {
+    subclassIndex = buildSubclassIndex(classCount);
+    indexedClassCount = classCount;
+    subclassesCache.clear();
   }
-  subclassesCache.set(baseKey, subclasses);
+  const baseKey = base.toString();
+  let subclasses = subclassesCache.get(baseKey);
+  if (!subclasses) {
+    subclasses = subclassIndex(base);
+    subclassesCache.set(baseKey, subclasses);
+  }
   return subclasses;
 }
 

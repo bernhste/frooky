@@ -3,6 +3,7 @@ import { isJsThread, runOnJsThread } from "../shared/jsThread";
 import { logger } from "../shared/logger";
 import { CURRENT_PLATFORM } from "../shared/platform";
 import type { HookStackTrace, PlatformStackTrace } from "../shared/platformStackTrace";
+import { cModuleUnavailableReason, compileCModule } from "./cModule";
 import { formatNativeFrame } from "./nativeStackTrace";
 import { detectUnsafeContext, findLibcFunction } from "./unsafeContext";
 
@@ -167,7 +168,7 @@ export function watchSelfTermination(options: SelfTerminationOptions): { detach(
     deliver,
     terminators = libcTerminators(),
     receiptTimeoutMs = SELF_TERMINATION_RECEIPT_TIMEOUT_MS,
-    inJs = Process.codeSigningPolicy === "required",
+    inJs = cModuleUnavailableReason() !== undefined,
   } = options;
   // One call leads to others, e.g. raise() to tgkill() and exit() to _exit(); a handled signal can be sent repeatedly.
   const reported = new Set<string>();
@@ -281,7 +282,7 @@ function watchInNativeCode({ deliver, terminators, receiptTimeoutMs, reportCall 
   // Keeps alive what native code still uses.
   const retained: unknown[] = [callback];
   try {
-    const cm = new CModule(SOURCE, { frooky_terminate: callback, getpid: Module.getGlobalExportByName("getpid") });
+    const cm = compileCModule(SOURCE, { frooky_terminate: callback, getpid: Module.getGlobalExportByName("getpid") });
     retained.push(cm);
     markReceived = new NativeFunction(cm.mark_received, "void", ["pointer"]);
     terminators.forEach(({ name, address, pidArg, signalArg }, id) => {
@@ -297,7 +298,8 @@ function watchInNativeCode({ deliver, terminators, receiptTimeoutMs, reportCall 
       }
     });
   } catch (e) {
-    logger.debug(`Can't watch for the app ending itself: ${e}`);
+    // Not watched in JS instead: where code signing is optional an app can fork, and entering JS can hang the child.
+    logger.warn(`Can't report the app ending itself: ${e}`);
   }
   return {
     detach() {

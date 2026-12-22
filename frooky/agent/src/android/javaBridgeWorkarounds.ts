@@ -2,6 +2,7 @@ import Java from "frida-java-bridge";
 import { getApi, getArtMethodSpec, getArtThreadFromEnv, makeArtClassVisitor, withRunnableArtThread } from "frida-java-bridge/lib/android.js";
 // @ts-expect-error The module has no type declarations.
 import Env from "frida-java-bridge/lib/env.js";
+import { compileCModule } from "../gum/cModule";
 import { PRIMITIVE_NAMES, toFridaTypeName } from "../shared/inputParsing/inputJavaNames";
 import { logger } from "../shared/logger";
 import { logTypeName } from "../shared/logTypeName";
@@ -95,7 +96,7 @@ let cachedFaultInRange: NativeFunction<number, [NativePointer, number]> | undefi
 // Return the XOR of the first and last bytes: TinyCC drops `(void) base[0]` on volatile pointers without emitting a load.
 export function compileFaultInRange(): NativeFunction<number, [NativePointer, number]> {
   if (cachedFaultInRange !== undefined) return cachedFaultInRange;
-  faultInModule = new CModule(`
+  faultInModule = compileCModule(`
 #include <stddef.h>
 #include <stdint.h>
 

@@ -1,4 +1,5 @@
 import { logger } from "../shared/logger";
+import { cModuleUnavailableReason, compileCModule } from "./cModule";
 
 // Filters calls by return address in native code before entering JS (~0.2 us vs ~2 us per call).
 // Does not provide Frida's CpuContext, so hooks needing stack traces fall back to a JS listener.
@@ -174,8 +175,9 @@ let compileError: unknown;
 function compile(): CompiledModule {
   if (compiled) return compiled;
   if (compileError !== undefined) throw compileError;
-  if (Process.codeSigningPolicy === "required") {
-    compileError = new Error("code signing is required");
+  const unavailable = cModuleUnavailableReason();
+  if (unavailable !== undefined) {
+    compileError = new Error(unavailable);
     throw compileError;
   }
   const enter = new NativeCallback(
@@ -216,7 +218,7 @@ function compile(): CompiledModule {
   );
   let cm: CModule;
   try {
-    cm = new CModule(SOURCE, { frooky_enter: enter, frooky_leave: leave });
+    cm = compileCModule(SOURCE, { frooky_enter: enter, frooky_leave: leave });
   } catch (e) {
     compileError = e;
     throw e;

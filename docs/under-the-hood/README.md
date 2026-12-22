@@ -39,6 +39,7 @@ This page covers what all hook kinds share. Each kind of hook has a page of its 
 - [Self-Termination Reporter](#self-termination-reporter)
 - [User Scripts](#user-scripts)
 - [JavaScript Runtimes](#javascript-runtimes)
+- [Compiled C Code](#compiled-c-code)
 - [Detaching](#detaching)
 - [Performance](#performance)
 - [Caching](#caching)
@@ -598,6 +599,24 @@ Frida runs the agent and the user scripts in QuickJS (default) or V8 (`--runtime
 
 - **QuickJS** interprets the code on that thread's native stack, so deep JavaScript calls, e.g. while decoding nested values, use the app thread's stack. On a thread with a small stack or on a signal stack, this can overflow it.
 - **V8** keeps more of its state on its own heap and uses less of the calling thread's stack. It needs more memory and starts slower. It calls `memset` and `clock_gettime` itself while it runs a hook, so hooks on them are [blocked](./native.md#danger-zone-blocked-native-functions), and the [crash reporter](#crash-reporter) is off.
+
+## Compiled C Code
+
+In a few places, frooky compiles C code in the app's process with Frida's `CModule`, where JavaScript would be too slow or must not run. On an iPhone without a jailbreak, `new CModule()` ends the app instead of throwing an error. So each place compiles with `compileCModule()`, which throws there without compiling, and then uses a replacement in JavaScript:
+
+| C code                                                                                 | Why C                                                                                                               | Where it can't be compiled                                                                                                                  |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| The `callerFilter` of native and Objective-C hooks (`NativeFilteredListener`)          | A dropped call never enters JavaScript, see [Caller Filter](./performance.md#caller-filter)                         | The JS listener checks the filter, see [Which Listener a Function Gets](./native.md#which-listener-a-function-gets)                         |
+| The filter and the wait of the [self-termination reporter](#self-termination-reporter) | A forked child must not enter JavaScript                                                                            | `watchInJs()`, only on an iPhone without a jailbreak, whose apps can't fork. If compiling fails elsewhere, frooky warns and reports nothing |
+| The index of Objective-C subclasses (`includeSubclasses`, overriding subclasses)       | Built in about 7 ms instead of 110 ms for 100,000 classes in the iOS Simulator, again whenever their number changes | The same index in JavaScript                                                                                                                |
+| Reading the pages of an `ArtMethod` before a Java hook patches it (Android 15+)        | A fault in JavaScript throws an error, one in native code is handled by ART                                         | Android only, where it always compiles                                                                                                      |
+
+[frooky on iOS](../ios.md#features-that-work-differently) says what changes for the user.
+
+**Sources:**
+
+- [`cModule.ts`](../../frooky/agent/src/gum/cModule.ts) (`compileCModule()`, `cModuleUnavailableReason()`)
+- [`nativeFilteredListener.ts`](../../frooky/agent/src/gum/nativeFilteredListener.ts), [`selfTermination.ts`](../../frooky/agent/src/gum/selfTermination.ts), [`objcSubclasses.ts`](../../frooky/agent/src/ios/objc/objcSubclasses.ts), [`javaBridgeWorkarounds.ts`](../../frooky/agent/src/android/javaBridgeWorkarounds.ts)
 
 ## Detaching
 
