@@ -41,7 +41,7 @@ Don't add a page for "more" or "additional" things. A new page needs a topic of 
 
 ## The README
 
-It is the first page that people read, so review every change to it carefully. Keep its order: what frooky is (excerpt of the design goals), the structured input and output example, installation, usage, supported platforms, more information. Don't add details there: add a link, or replace something. Every command in it must work as it is written.
+It is the first page that people read, so review every change to it carefully. Keep its order: what frooky is (excerpt of the design goals), the structured input and output example, installation, usage, supported platforms, more information, thanks. Don't add details there: add a link, or replace something. Every command in it must work as it is written.
 
 ## Structure of a page
 

@@ -167,3 +167,10 @@ The [documentation](./docs/README.md) lists all pages by topic, platform and lan
 - [Security](./docs/security.md): what frooky trusts, and what it doesn't
 - [Design Goals](./docs/design-goals.md) and [Under the Hood](./docs/under-the-hood/README.md): what frooky is intended to be, and how it works internally
 - [Development](./docs/develop.md): build and test frooky
+
+## Thanks
+
+frooky would not exist without:
+
+- [Redguard](https://www.redguard.ch/en/), where the idea started at a [hackathon in 2023](https://www.redguard.ch/blog/2023/10/25/laufzeitanalyse-einer-mobile-app-in-paris/), and which has supported the development since then.
+- [OWASP Mobile Application Security (MAS)](https://mas.owasp.org/), which picked up the idea for the demos of the MASTG, and supports frooky with development and technical reviews.
