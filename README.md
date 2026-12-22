@@ -17,22 +17,20 @@
 
 frooky is a [Frida](https://www.frida.re/)-based dynamic analysis tool for Android and iOS apps. You bring a Frida target and declare in a YAML file what to hook. frooky takes care of the rest and records every call as JSON.
 
-## Features of frooky
+## Features
 
-- **Structured input and output:** hook files are YAML without code, checked against a [JSON schema](./docs/schema/frooky-config.schema.json). Methods and types are written as in the platform's documentation, e.g. `byte[]` or `-setObject:forKey:`, so you can copy them. Events are JSON with a [documented structure](./docs/output.md).
-- **Automatic hook installation:** frooky finds and hooks the declared methods and functions, also with [wildcards](./docs/java-hook-declaration.md#class-wildcards) and in classes and libraries that load later. With [`--watch`](./docs/cli.md#watch-mode), changes to a hook file apply while the app runs.
-- **Simple or detailed hooks:** a method name alone, e.g. `- doFinal`, is a complete hook. For exact data, e.g. in a vulnerability scanner, [declare more](./docs/design-goals.md#simple-by-default-detailed-when-needed): overloads, parameters, decoders and filters.
-- **Decoding:** common types and classes, e.g. `Intent` or `NSDictionary`, are decoded to their contents. frooky looks up what it can by itself, e.g. the parameters and flags of [common C functions](./docs/known-functions.md) or the path of a file descriptor. Other flags and enums can be [shown by their names](./docs/decoders.md#constant-and-bitmask-decode-named-constants).
-- **Filters:** record only the calls you are interested in, [by their caller](./docs/filters-and-stack-traces.md#caller-filters) or [the values of their arguments](./docs/filters-and-stack-traces.md#argument-filters), without the noise of the platform's own calls.
-- **Changing app behavior:** a hook file can [set an argument or a return value](./docs/set-values.md) to a fixed value. For more, e.g. bypassing root detection or certificate pinning, [your own Frida scripts](./docs/cli.md#custom-scripts) run together with the hook files.
-- **Fast:** frooky is [optimized for performance](./docs/performance.md), so the app stays responsive. It uses [caches](./docs/under-the-hood/README.md#caching) extensively, works asynchronously where possible and uses native code to drop filtered calls early.
-- **Stable and tested:** frooky [avoids what is known to crash apps](./docs/startup-and-stability.md), and `-v` shows [which call ended the app](./docs/startup-and-stability.md#why-the-session-ended) if it ends itself. The tests run inside apps on [Android and iOS](#tested-platforms).
+- **Hooks without code:** a method name alone, e.g. `- doFinal`, is a complete hook. For exact data, [declare more](./docs/design-goals.md#simple-by-default-detailed-when-needed): overloads, parameters, decoders.
+- **Automatic installation:** also with [wildcards](./docs/java-hook-declaration.md#class-wildcards), in classes and libraries that load later, and after a change to the hook file ([`--watch`](./docs/cli.md#watch-mode)).
+- **Decoding:** `Intent` or `NSDictionary` as their contents, [common C functions](./docs/known-functions.md) with their parameters and flags, [constants by their names](./docs/decoders.md#constant-and-bitmask-decode-named-constants).
+- **Filters:** record only certain calls, [by their caller](./docs/filters-and-stack-traces.md#caller-filters) or [by their arguments](./docs/filters-and-stack-traces.md#argument-filters).
+- **Changing app behavior:** [set an argument or a return value](./docs/set-values.md), or load [your own Frida scripts](./docs/cli.md#custom-scripts) next to the hook files.
+- **Stable and tested:** [avoids what is known to crash apps](./docs/startup-and-stability.md), and tested on [Android and iOS](#tested-platforms).
 
 For what frooky is meant for, and what not, read the [Design Goals](./docs/design-goals.md).
 
 ## Structured Input / Output
 
-You declare what to hook in a YAML hook file:
+You declare what to hook in a YAML hook file. Methods and types are written as in the platform's documentation, e.g. `byte[]` or `-setObject:forKey:`, so you can copy them:
 
 ```yaml
 metadata:
@@ -80,7 +78,7 @@ frooky writes every call to `output.ndjson`, one JSON event per line. One event,
 }
 ```
 
-Kickstart frooky by using [examples](./docs/examples/README.md), or read how [hook files](./docs/hook-files.md) and [events](./docs/output.md) are structured.
+Kickstart frooky by using [examples](./docs/examples/README.md), or read how [hook files](./docs/hook-files.md) and [events](./docs/output.md) are structured. Hook files are checked against a [JSON schema](./docs/schema/frooky-config.schema.json).
 
 ## Installation
 
