@@ -129,13 +129,13 @@ Only `hookCollections` is required. Each collection names a class, type or modul
 
 Read the file of your hook kind before you write its hooks, and the others when you need them:
 
-| File                                    | Content                                                                               |
-| --------------------------------------- | ------------------------------------------------------------------------------------- |
-| [java.md](./references/java.md)         | Java and Kotlin hooks on Android: classes, overloads, types, wildcards                |
-| [native.md](./references/native.md)     | Native hooks on Android and iOS: modules, known functions, C types, offsets           |
-| [objc.md](./references/objc.md)         | Objective-C hooks: selectors, class clusters, Swift classes                           |
-| [swift.md](./references/swift.md)       | Swift hooks (preview): type names, overloads, stripped apps                           |
-| [settings.md](./references/settings.md) | Forms of parameters and hooks, all settings, decoders, filters, stack traces          |
-| [run.md](./references/run.md)           | Setups, the command line, validation, hooks that aren't found, the fields of an event |
+| File                                    | Content                                                                                               |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| [java.md](./references/java.md)         | Java and Kotlin hooks on Android: classes, overloads, types, wildcards                                |
+| [native.md](./references/native.md)     | Native hooks on Android and iOS: modules, known functions, C types, offsets                           |
+| [objc.md](./references/objc.md)         | Objective-C hooks: selectors, class clusters, Swift classes                                           |
+| [swift.md](./references/swift.md)       | Swift hooks (preview): type names, overloads, stripped apps                                           |
+| [settings.md](./references/settings.md) | Forms of parameters and hooks, several hooks on one method, settings, decoders, filters, stack traces |
+| [run.md](./references/run.md)           | Setups, the command line, validation, hooks that aren't found, the fields of an event                 |
 
 The [documentation](https://github.com/frooky-org/frooky/blob/main/docs/README.md) has every detail, and the [examples](https://github.com/frooky-org/frooky/blob/main/docs/examples/README.md) one hook file per feature with the events it produces. Each folder of the examples has an `api_examples.yaml` with hooks on real APIs, which works with any app that uses them.

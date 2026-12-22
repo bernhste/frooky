@@ -62,6 +62,17 @@ Every hook, parameter and native return value has a compact and a verbose form w
 | Start every hook with its own `-`         | `- symbol: open`, `- symbol: close` | A key is set twice, and frooky rejects the file         |
 | Put each parameter with a name in `[...]` | `params: [[int, fd]]`               | `[int, fd]` is two parameters, of the types `int`, `fd` |
 
+## Several Hooks on One Method or Function
+
+Several hooks, also from different hook files, can hook the same method or function. It still runs once per call:
+
+- **Each hook records the call in its own way,** with its own `params`, `returns` and `settings`. Hooks that record it in exactly the same way share one event, which lists their hook files in `hookFiles`. A hook that shows the call differently has its own event, so one call can have several.
+- **Each hook applies its own filters.** If one drops the call, the others still record it, and the event doesn't list its hook file.
+- **Don't write a general and a specific hook for the same call** unless you want both events, e.g. `- init` next to an `init` with `params`: a call of that overload is recorded twice.
+- **Two native symbols can be the same function,** e.g. `memcpy` and `memmove` in some C libraries. Hooking both records each call twice, and frooky warns.
+
+More: [Multiple Hooks on the Same Method or Function](https://github.com/frooky-org/frooky/blob/main/docs/hook-files.md#multiple-hooks-on-the-same-method-or-function).
+
 ## Settings
 
 `settings` can be set on the file, a hook collection, a hook, and a parameter or return value. The closest level wins, and a level only needs the fields it changes. frooky rejects a setting in a place where it can't work.
