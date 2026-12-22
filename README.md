@@ -20,11 +20,11 @@ frooky is a [Frida](https://www.frida.re/)-based dynamic analysis tool for Andro
 ## Features
 
 - **Hooks without code:** a method name alone, e.g. `- doFinal`, is a complete hook. For exact data, [declare more](./docs/design-goals.md#simple-by-default-detailed-when-needed): overloads, parameters, decoders.
-- **Automatic installation:** also with [wildcards](./docs/java-hook-declaration.md#class-wildcards), in classes and libraries that load later, and after a change to the hook file ([`--watch`](./docs/cli.md#watch-mode)).
-- **Decoding:** `Intent` or `NSDictionary` as their contents, [common C functions](./docs/known-functions.md) with their parameters and flags, [constants by their names](./docs/decoders.md#constant-and-bitmask-decode-named-constants).
-- **Filters:** record only certain calls, [by their caller](./docs/filters-and-stack-traces.md#caller-filters) or [by their arguments](./docs/filters-and-stack-traces.md#argument-filters).
-- **Changing app behavior:** [set an argument or a return value](./docs/set-values.md), or load [your own Frida scripts](./docs/cli.md#custom-scripts) next to the hook files.
-- **Stable and tested:** [avoids what is known to crash apps](./docs/startup-and-stability.md), and tested on [Android and iOS](#tested-platforms).
+- **Automatic installation:** frooky finds and hooks what you declare, also with [wildcards](./docs/java-hook-declaration.md#class-wildcards) and in classes and libraries that load later. With [`--watch`](./docs/cli.md#watch-mode), changes to a hook file apply while the app runs.
+- **Decoding:** common types and classes, e.g. `Intent` or `NSDictionary`, are decoded to their contents. frooky knows the parameters and flags of [common C functions](./docs/known-functions.md), and can show other flags and enums [by their names](./docs/decoders.md#constant-and-bitmask-decode-named-constants).
+- **Filters:** record only the calls you are interested in, [by their caller](./docs/filters-and-stack-traces.md#caller-filters) or [by their arguments](./docs/filters-and-stack-traces.md#argument-filters), without the noise of the platform's own calls.
+- **Changing app behavior:** a hook file can [set an argument or a return value](./docs/set-values.md) to a fixed value. For more, [your own Frida scripts](./docs/cli.md#custom-scripts) run together with the hook files.
+- **Stable and tested:** frooky [avoids what is known to crash apps](./docs/startup-and-stability.md), and `-v` shows [which call ended the app](./docs/startup-and-stability.md#why-the-session-ended) if it ends itself. The tests run inside apps on [Android and iOS](#supported-platforms).
 
 For what frooky is meant for, and what not, read the [Design Goals](./docs/design-goals.md).
 
@@ -33,10 +33,6 @@ For what frooky is meant for, and what not, read the [Design Goals](./docs/desig
 You declare what to hook in a YAML hook file. Methods and types are written as in the platform's documentation, e.g. `byte[]` or `-setObject:forKey:`, so you can copy them:
 
 ```yaml
-metadata:
-  name: Android Cipher doFinal Hook
-  platform: Android
-
 hookCollections:
   - javaClass: javax.crypto.Cipher
     settings:
@@ -47,28 +43,14 @@ hookCollections:
           - ["byte[]", input, { maxLength: 20 }]
 ```
 
-frooky writes every call to `output.ndjson`, one JSON event per line. One event, pretty-printed:
+frooky writes every call to `output.ndjson`, one JSON event per line. One event with only the essential fields ([`-m`](./docs/output.md#minimal-output)), pretty-printed:
 
 ```json
 {
-  "id": "0a6c400a-a7fe-44ab-8842-d1e4a67e0487",
-  "timestamp": "2026-09-16T06:20:33.163Z",
-  "type": "hook-java",
   "javaClass": "javax.crypto.Cipher",
   "method": "doFinal",
-  "methodType": "instance",
-  "hashCode": "c437358",
-  "argsIn": [
-    {
-      "type": "byte[]",
-      "name": "input",
-      "value": "0xc409872cfbbf18ecc4f22edd77f02028fe6749c6..."
-    }
-  ],
-  "returnValue": {
-    "type": "byte[]",
-    "value": "We ❤️ OWASP MAS 📱"
-  },
+  "argsIn": [{ "name": "input", "value": "0xc409872cfbbf18ecc4f22edd77f02028fe6749c6..." }],
+  "returnValue": { "value": "We ❤️ OWASP MAS 📱" },
   "stackTrace": {
     "javaStackTrace": [
       "javax.crypto.Cipher.doFinal (Cipher.java:2066)",
@@ -90,81 +72,45 @@ uv tool install frooky
 pip install frooky
 ```
 
-To build it yourself, you need [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org):
-
-```bash
-git clone https://github.com/frooky-org/frooky.git
-cd frooky
-uv run scripts/compile_agent.py
-uv run frooky -h
-```
-
-[Development](./docs/develop.md) describes the development setup, the tests and the scripts.
+To build frooky from its source, see [Development](./docs/develop.md#setup).
 
 ## Usage
 
-Choose the device and the app as with Frida, and pass one or more hook files. [frooky for Frida Users](./docs/frida-users.md) shows how Frida's calls map to hook files.
+Choose the device and the app as with Frida, and pass one or more hook files:
 
 ```bash
 # Start an app on a USB device or emulator, and also print the events (-e)
 frooky -U -f org.owasp.mastestapp crypto.yaml -e
 
-# Attach to a running app with several hook files, and apply changes to them while it runs (-w)
-frooky -U -N org.owasp.mastestapp storage.yaml crypto.yaml -w
-
-# Also load your own Frida script (-l), e.g. to bypass root detection
-frooky -U -f org.owasp.mastestapp -l bypass.js crypto.yaml
-
 # An iPhone without a jailbreak, through Frida Gadget in the app
 frooky -H 192.0.2.10:27042 -n Gadget keychain.yaml
 ```
 
-[frooky on Android](./docs/android.md) and [frooky on iOS](./docs/ios.md) describe the setups, e.g. how Frida Gadget gets into an app.
+[Command Line](./docs/cli.md) describes all options, [frooky for Frida Users](./docs/frida-users.md) how Frida's calls map to hook files, and [frooky on Android](./docs/android.md) and [frooky on iOS](./docs/ios.md) the setups, e.g. how Frida Gadget gets into an app.
 
-While frooky runs, press `s` for statistics of your hooks, `r` to reload the hook files and `e` to show or hide the events, see [While frooky Runs](./docs/cli.md#while-frooky-runs). [Command Line](./docs/cli.md) describes all options, e.g. `-m` and `--format json` for a short, readable output file.
+## Supported Platforms
 
-## Supported Languages
+frooky hooks 64-bit apps on Android and iOS, and is tested on these targets:
 
-frooky hooks 64-bit apps (`arm64`, `x86_64`) on Android and iOS:
+| Platform    | Tested with                                                                                                                               |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| **Android** | Emulator, rooted: Android 15 and 16, `arm64` and `x86_64`                                                                                 |
+| **iOS**     | Simulator: iOS 26 and 27, `arm64`<br>iPhone without a jailbreak: iOS 27, `arm64`, with [limits](./docs/ios.md#limits-without-a-jailbreak) |
+
+Other targets that [Frida supports](https://frida.re/docs/modes/), e.g. a jailbroken iPhone with `frida-server`, should work, but aren't tested. [Tested Environments](./docs/develop.md#tested-environments) has the exact versions.
 
 | Language             | Platforms    | Hook collection                          | Documentation                                                                      |
 | -------------------- | ------------ | ---------------------------------------- | ---------------------------------------------------------------------------------- |
 | **Java / Kotlin**    | Android      | `javaClass`                              | [Hooks](./docs/java-hook-declaration.md) · [Decoders](./docs/decoders-java.md)     |
 | **Native (C / C++)** | Android, iOS | `module`                                 | [Hooks](./docs/native-hook-declaration.md) · [Decoders](./docs/decoders-native.md) |
 | **Objective-C**      | iOS          | `objcClass`                              | [Hooks](./docs/objc-hook-declaration.md) · [Decoders](./docs/decoders-objc.md)     |
-| **Swift (preview)**  | iOS          | `swiftClass`, `swiftStruct`, `swiftEnum` | [Hooks](./docs/swift-hook-declaration.md) · [Decoders](./docs/decoders-swift.md)   |
+| **Swift** ¹          | iOS          | `swiftClass`, `swiftStruct`, `swiftEnum` | [Hooks](./docs/swift-hook-declaration.md) · [Decoders](./docs/decoders-swift.md)   |
 
-**Swift hooks are a preview**, as [`frida-swift-bridge`](https://github.com/frida/frida-swift-bridge) 4 is one. Some may not install or may record wrong values, and their format can change.
-
-## Tested Platforms
-
-frooky is tested on these targets:
-
-| Target                         | OS                | Architecture      | Frida                          |
-| ------------------------------ | ----------------- | ----------------- | ------------------------------ |
-| **Android Emulator**, rooted   | Android 15 and 16 | `arm64`, `x86_64` | `frida-server`                 |
-| **iOS Simulator**              | iOS 26 and 27     | `arm64`           | Frida Gadget                   |
-| **iPhone** without a jailbreak | iOS 27            | `arm64`           | Frida Gadget, with `gum-graft` |
-
-Other targets that [Frida supports](https://frida.re/docs/modes/), e.g. a jailbroken iPhone with `frida-server`, should work, but aren't tested. [Tested Environments](./docs/develop.md#tested-environments) has the exact versions.
-
-**iPhones without a jailbreak** have [limits](./docs/ios.md#limits-without-a-jailbreak): some calls can't be recorded.
+<sub>¹ Swift hooks are a preview, as [`frida-swift-bridge`](https://github.com/frida/frida-swift-bridge) 4 is one. Some may not install or may record wrong values, they can be slow and their format may change in future updates.</sub>
 
 ## More Information
 
-The [documentation](./docs/README.md) lists all pages by topic, platform and language. The main pages:
-
-- [frooky for Frida Users](./docs/frida-users.md): Frida's calls and their hook-file equivalents
-- [Examples](./docs/examples/README.md): one hook file per feature, with the events it produces
-- [Hook Files](./docs/hook-files.md): structure, parameters, return values and all settings
-- [Skill for AI agents](./skills/README.md): rules for hook files that are readable, quiet and fast, for you and for a coding agent
-- [frooky on Android](./docs/android.md) and [frooky on iOS](./docs/ios.md): setups and limits
-- [Filters and Stack Traces](./docs/filters-and-stack-traces.md): record only certain calls, and where they come from
-- [Startup and Stability](./docs/startup-and-stability.md): early hooking, performance, crashes
-- [Output Format](./docs/output.md): the fields of each event
-- [Security](./docs/security.md): what frooky trusts, and what it doesn't
-- [Design Goals](./docs/design-goals.md) and [Under the Hood](./docs/under-the-hood/README.md): what frooky is intended to be, and how it works internally
-- [Development](./docs/develop.md): build and test frooky
+The [documentation](./docs/README.md) lists all pages by topic, platform and language, and [Under the Hood](./docs/under-the-hood/README.md) describes how frooky works internally. The [skill for AI agents](./skills/README.md) has rules for hook files that are readable, quiet and fast, for you and for a coding agent.
 
 ## Thanks
 
