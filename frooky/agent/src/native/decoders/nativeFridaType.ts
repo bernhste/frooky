@@ -21,9 +21,11 @@ const FRIDA_FUNDAMENTAL_TYPES = [
   "double",
 ] as const;
 
+const JNI_ID_TYPES = ["jmethodid", "jfieldid"];
+
 // References and IDs of JNI, which are pointers without a `*` in their name.
 const JNI_POINTER_TYPES = new Set([
-  ...["jobject", "jclass", "jstring", "jthrowable", "jweak", "jmethodid", "jfieldid", "jarray", "jobjectarray"],
+  ...["jobject", "jclass", "jstring", "jthrowable", "jweak", "jarray", "jobjectarray", ...JNI_ID_TYPES],
   ...["jbooleanarray", "jbytearray", "jchararray", "jshortarray", "jintarray", "jlongarray", "jfloatarray", "jdoublearray"],
 ]);
 
@@ -75,6 +77,10 @@ export function plainCharType(platform: string = Process.platform, arch: string 
 
 export function isJniPointerType(type: string): boolean {
   return JNI_POINTER_TYPES.has(type.trim().toLowerCase());
+}
+
+export function isJniReferenceType(type: string): boolean {
+  return isJniPointerType(type) && !JNI_ID_TYPES.includes(type.trim().toLowerCase());
 }
 
 // Maps a C type to a Frida NativeFunction type (https://frida.re/docs/javascript-api/#nativefunction).

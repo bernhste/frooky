@@ -43,6 +43,17 @@ describe("JavaHookEvent.toJsonText()", () => {
     expect(returnValue).toEqual({ type: "[Ljava.lang.String;", value: null });
   });
 
+  it("writes the class of an object decoded with `decoder: hashCode` like the types", () => {
+    const decoded = { type: "java.lang.Object", value: "a.Outer$Inner", hashCode: "c437358" };
+    const array = { type: "[I", value: "[I", hashCode: "1f2e3d4" };
+    const outputOf = (fridaTypes: boolean) => JSON.parse(new JavaHookEvent(hook, undefined, { in: [decoded] }, array).toJsonText(false, fridaTypes));
+
+    expect(outputOf(false).argsIn).toEqual([{ type: "java.lang.Object", value: "a.Outer.Inner", hashCode: "c437358" }]);
+    expect(outputOf(false).returnValue).toEqual({ type: "int[]", value: "int[]", hashCode: "1f2e3d4" });
+    expect(outputOf(true).argsIn).toEqual([decoded]);
+    expect(outputOf(true).returnValue).toEqual(array);
+  });
+
   it("writes the types inside a value as in Java, but doesn't change data of the app", () => {
     const decoded = {
       type: "android.os.Bundle",

@@ -1,0 +1,40 @@
+metadata:
+  name: "Decoders (Android): Follow an Object with hashCode"
+  description: |
+    `decoder: hashCode` shows an object as its class and its `hashCode`, which is the `hashCode` of the events about
+    this object. Here it tells which key a cipher is initialized with.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
+# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/03_decoders/06_hash_code.yaml
+# See:    docs/decoders.md#hashcode-follow-an-object
+
+settings:
+  callerFilter: { startsWith: org.owasp.mastestapp }
+
+hookCollections:
+  # Docs: https://developer.android.com/reference/javax/crypto/spec/SecretKeySpec#SecretKeySpec(byte[],%20java.lang.String)
+  - javaClass: javax.crypto.spec.SecretKeySpec
+    hooks:
+      - method: $init
+        params:
+          - ["byte[]", key, { decoder: hex }]
+          - [java.lang.String, algorithm]
+
+  # Docs: https://developer.android.com/reference/javax/crypto/Cipher#init(int,%20java.security.Key,%20java.security.spec.AlgorithmParameterSpec)
+  - javaClass: javax.crypto.Cipher
+    hooks:
+      - method: init
+        params:
+          - [int, opmode, { decoder: { constant: { fields: "*_MODE" } } }]
+          - [java.security.Key, key, { decoder: hashCode }]
+          - [java.security.spec.AlgorithmParameterSpec, params]
+
+# Expected events (the hash codes differ in every run):
+#   SecretKeySpec.$init: hashCode "75da55a", argsIn [{type: "byte[]", name: key, value: "0x000102030405060708090a0b0c0d0e0f"},
+#                        {type: java.lang.String, name: algorithm, value: "AES"}]
+#   Cipher.init:         hashCode "8dd038b" (the cipher), argsIn [{name: opmode, value: "ENCRYPT_MODE"},
+#                        {type: java.security.Key, name: key, value: "javax.crypto.spec.SecretKeySpec", hashCode: "75da55a"},
+#                        {name: params, value: {type: javax.crypto.spec.GCMParameterSpec, ...}}]

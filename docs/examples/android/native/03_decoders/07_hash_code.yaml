@@ -1,0 +1,33 @@
+metadata:
+  name: "Decoders (Native): Follow a Java Object with hashCode"
+  description: |
+    A JNI function gets Java objects as references, whose addresses differ from call to call. `decoder: hashCode`
+    shows such an object as its class and its `hashCode`, which is the `hashCode` of the events of Java hooks about it.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-native (MastgTest.kt, cpp/*.c), press "Start".
+# Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/03_decoders/07_hash_code.yaml
+# See:    docs/decoders.md#hashcode-follow-an-object
+
+hookCollections:
+  # the object the JNI functions below are called on
+  - javaClass: org.owasp.mastestapp.MastgTest
+    hooks:
+      - mastgTest
+
+  # Docs: https://docs.oracle.com/en/java/javase/21/docs/specs/jni/design.html#native-method-arguments
+  - module: libreceiveFundamentalValue.so
+    hooks:
+      # jstring Java_org_owasp_mastestapp_MastgTest_receiveFundamentalValueJNI(JNIEnv *env, jobject thiz)
+      - symbol: Java_org_owasp_mastestapp_MastgTest_receiveFundamentalValueJNI
+        params:
+          - ["JNIEnv *", env]
+          - [jobject, thiz, { decoder: hashCode }]
+
+# Expected events (the hash codes and addresses differ in every run):
+#   Java_..._receiveFundamentalValueJNI: argsIn [{type: "JNIEnv *", name: env, value: "0x7dd4cff74d50"},
+#                                        {type: jobject, name: thiz, value: "org.owasp.mastestapp.MastgTest", hashCode: "5a81ce4"}].
+#                                        The hashCode of the event itself is the one of the function.
+#   MastgTest.mastgTest:                 hashCode "5a81ce4", the object `thiz` refers to

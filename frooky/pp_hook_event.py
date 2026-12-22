@@ -237,12 +237,18 @@ def _item_values(value: dict) -> tuple[object, object]:
     return _unwrap(value.get("originalValue")), _unwrap(value.get("value"))
 
 
+def _add_hash_code(out: _Box, value: dict) -> None:
+    if hash_code := value.get("hashCode"):
+        out.add_wrapped(f"hashCode: {hash_code}", _VALUE_INDENT + _WRAP_INDENT, _VALUE_INDENT)
+
+
 def _add_arguments(out: _Box, label: str, args: list, styles: list[str], *, is_swift: bool = False) -> None:
     out.add()
     out.add([(label, EVENT_KEY_STYLE)])
     for a, style in zip(args, styles, strict=True):
         shown, set_value = _item_values(a)
         _add_item(out, style, a.get("type", "?"), a.get("name"), shown, is_swift_param=is_swift, set_value=set_value)
+        _add_hash_code(out, a)
 
 
 def _add_return(out: _Box, return_val: dict, *, is_swift: bool = False) -> None:
@@ -251,6 +257,7 @@ def _add_return(out: _Box, return_val: dict, *, is_swift: bool = False) -> None:
     out.add()
     out.add([(_LABEL_RET, EVENT_KEY_STYLE)])
     _add_item(out, EVENT_KEY_STYLE, _swift_display_type(t) if is_swift else t, None, v, set_value=set_value)
+    _add_hash_code(out, return_val)
     if errno := return_val.get("errno"):
         out.add_wrapped(f"errno: {errno.get('name') or errno.get('number')} ({errno.get('message')})", _VALUE_INDENT + _WRAP_INDENT, _VALUE_INDENT)
 

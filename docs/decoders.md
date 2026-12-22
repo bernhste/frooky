@@ -30,6 +30,7 @@ This page covers the settings and the decoders that all hooks share. The other p
     - [A Map of Constants](#a-map-of-constants)
     - [Java Hooks: The Constants of a Class](#java-hooks-the-constants-of-a-class)
     - [iOS Hooks: Apple's Enums](#ios-hooks-apples-enums)
+  - [`hashCode`: Follow an Object](#hashcode-follow-an-object)
 - [Decoders for Return Types](#decoders-for-return-types)
 
 <!-- /TOC -->
@@ -343,20 +344,20 @@ See [`05_byte_format.yaml` (Java)](./examples/android/java/04_decoder_settings/0
 
 These decoders can be selected with `decoder`, on a parameter and on a return value (see [Decoders for Return Types](#decoders-for-return-types)).
 
-| Decoder                                                               | Java | Native |    ObjC    | Swift (preview) | Description                                                               |
-| --------------------------------------------------------------------- | :--: | :----: | :--------: | :-------------: | ------------------------------------------------------------------------- |
-| [`string`](#string-decode-bytes-as-text)                              |  ✅  |   ✅   |     ✅     |       ✅        | Bytes as text (or `-description` / `Swift.String`)                        |
-| [`base64`](#base64-decode-base64-text)                                |  ✅  |   ✅   |     ✅     |       ✅        | Base64 text or bytes as the bytes it encodes                              |
-| [`hex`](#hex-decode-bytes-and-numbers-as-hex)                         |  ✅  |   ✅   |     ✅     |       ✅        | Bytes or a number as hex                                                  |
-| [`constant`](#constant-and-bitmask-decode-named-constants)            |  ✅  |   ✅   |     ✅     |       ✅        | An integer as the name of its constant                                    |
-| [`bitmask`](#constant-and-bitmask-decode-named-constants)             |  ✅  |   ✅   |     ✅     |       ✅        | An integer as the names of the constants whose bits are set               |
-| [`getters`](./decoders-java.md#getters)                               |  ✅  |   ❌   |     ❌     |       ❌        | An object through its public `get*()` and `is*()` methods                 |
-| [`hashCode`](./decoders-java.md#hashcode)                             |  ✅  |   ❌   |     ❌     |       ❌        | An object as `<class>@<identity hash code>`, the `hashCode` of its events |
-| [`utf16`](./decoders-native.md#utf-16-strings)                        |  ❌  |   ✅   | ✅ C types |       ❌        | A pointer as a UTF-16 string                                              |
-| [`nullTerminatedArray`](./decoders-native.md#pointers-and-arrays)     |  ❌  |   ✅   | ✅ C types |       ❌        | A pointer to pointers as an array that ends at a NULL pointer             |
-| [`fd`](./decoders-native.md#file-descriptors)                         |  ❌  |   ✅   | ✅ C types |       ❌        | An `int` file descriptor as the file, socket or pipe it refers to         |
-| [`sockaddr`](./decoders-native.md#socket-addresses)                   |  ❌  |   ✅   | ✅ C types |       ❌        | A `struct sockaddr *` as its IP address and port, or its path             |
-| [`openFlags`, `mmapProt`, ...](./decoders-native.md#constant-presets) |  ❌  |   ✅   | ✅ C types |       ❌        | `constant` and `bitmask` with the constants of system calls built in      |
+| Decoder                                                               | Java |   Native   |    ObjC    | Swift (preview) | Description                                                          |
+| --------------------------------------------------------------------- | :--: | :--------: | :--------: | :-------------: | -------------------------------------------------------------------- |
+| [`string`](#string-decode-bytes-as-text)                              |  ✅  |     ✅     |     ✅     |       ✅        | Bytes as text (or `-description` / `Swift.String`)                   |
+| [`base64`](#base64-decode-base64-text)                                |  ✅  |     ✅     |     ✅     |       ✅        | Base64 text or bytes as the bytes it encodes                         |
+| [`hex`](#hex-decode-bytes-and-numbers-as-hex)                         |  ✅  |     ✅     |     ✅     |       ✅        | Bytes or a number as hex                                             |
+| [`constant`](#constant-and-bitmask-decode-named-constants)            |  ✅  |     ✅     |     ✅     |       ✅        | An integer as the name of its constant                               |
+| [`bitmask`](#constant-and-bitmask-decode-named-constants)             |  ✅  |     ✅     |     ✅     |       ✅        | An integer as the names of the constants whose bits are set          |
+| [`hashCode`](#hashcode-follow-an-object)                              |  ✅  | ⚠️ objects |     ✅     |       ✅        | An object as its class, with the `hashCode` of the events about it   |
+| [`getters`](./decoders-java.md#getters)                               |  ✅  |     ❌     |     ❌     |       ❌        | An object through its public `get*()` and `is*()` methods            |
+| [`utf16`](./decoders-native.md#utf-16-strings)                        |  ❌  |     ✅     | ✅ C types |       ❌        | A pointer as a UTF-16 string                                         |
+| [`nullTerminatedArray`](./decoders-native.md#pointers-and-arrays)     |  ❌  |     ✅     | ✅ C types |       ❌        | A pointer to pointers as an array that ends at a NULL pointer        |
+| [`fd`](./decoders-native.md#file-descriptors)                         |  ❌  |     ✅     | ✅ C types |       ❌        | An `int` file descriptor as the file, socket or pipe it refers to    |
+| [`sockaddr`](./decoders-native.md#socket-addresses)                   |  ❌  |     ✅     | ✅ C types |       ❌        | A `struct sockaddr *` as its IP address and port, or its path        |
+| [`openFlags`, `mmapProt`, ...](./decoders-native.md#constant-presets) |  ❌  |     ✅     | ✅ C types |       ❌        | `constant` and `bitmask` with the constants of system calls built in |
 
 ## Shared Decoders
 
@@ -535,6 +536,47 @@ hooks:
 - **With the plain `frida` CLI**, i.e. without frooky's host, Swift hooks show the number.
 
 See [`05_constants_and_bitmasks.yaml`](./examples/ios/swift/08_stripped_apps/05_constants_and_bitmasks.yaml). [Under the Hood](./under-the-hood/README.md#names-of-apples-enums) explains where the names come from.
+
+### `hashCode`: Follow an Object
+
+Decodes an object as its class and adds its `hashCode`: the same text as the [`hashCode`](./output.md#hashcode) of the events about this object. Compare the two to find every event of an object, e.g. where a key was created and which cipher uses it:
+
+```yaml
+hookCollections:
+  - javaClass: javax.crypto.spec.SecretKeySpec
+    hooks:
+      - $init
+  - javaClass: javax.crypto.Cipher
+    hooks:
+      - method: init
+        params:
+          - [int, opmode]
+          - [java.security.Key, key, { decoder: hashCode }]
+          - [java.security.spec.AlgorithmParameterSpec, params]
+```
+
+The two events, without their other fields and arguments:
+
+```json
+{ "javaClass": "javax.crypto.spec.SecretKeySpec", "method": "$init", "hashCode": "75da55a" }
+{ "javaClass": "javax.crypto.Cipher", "method": "init", "hashCode": "8dd038b", "argsIn": [{ "type": "java.security.Key", "name": "key", "value": "javax.crypto.spec.SecretKeySpec", "hashCode": "75da55a" }] }
+```
+
+| Hook        | Decodes                                                                                                                                 | `value`                                           |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| Java        | An object or an array, without calling its `toString()` or `hashCode()`                                                                 | Its runtime class, e.g. `int[]` for an array      |
+| Native      | Android: a reference of JNI, e.g. `jobject`, `jclass` or `jstring`. iOS: an `id`, or a value of Core Foundation, e.g. `CFDictionaryRef` | The class, as in Java or Objective-C hooks        |
+| Objective-C | An object                                                                                                                               | Its class, a private subclass by its public class |
+| Swift       | An instance of a class, also of an Objective-C class                                                                                    | Its runtime class, e.g. `Foundation.JSONEncoder`  |
+
+- **Values without an identity** are decoded as without a `decoder`: Java primitives, strings and arrays of strings, Swift structs and enums, and Objective-C values that are held in the pointer itself, e.g. a short `NSString` or a small `NSNumber`.
+- **JNI references:** a `jobject` has another address in each call, so only its `hashCode` tells that two calls got the same object. It is the one of the events of Java hooks.
+- **Other native pointers,** e.g. `SSL *`: the hook isn't installed, and a warning says why. Such a pointer is already shown as its address, which is the same in every event.
+- **`--minimal`** leaves the `hashCode` out, as it does for events.
+
+[Output](./output.md#hashcode) says what a `hashCode` is in each kind of hook, and how long it identifies an object.
+
+Examples: [Java](./examples/android/java/03_decoders/06_hash_code.yaml), [native](./examples/android/native/03_decoders/07_hash_code.yaml), [Objective-C](./examples/ios/objc/03_decoders/04_hash_code.yaml), [Swift](./examples/ios/swift/03_decoders/05_hash_code.yaml)
 
 ## Decoders for Return Types
 

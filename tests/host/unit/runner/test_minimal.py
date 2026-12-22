@@ -46,6 +46,16 @@ class TestMinimalEvent:
 
         assert minimal_event(event) == {"swiftType": "App.Test", "method": "run()"}
 
+    def test_decoded_object_has_no_hash_code(self):
+        key = {"type": "java.security.Key", "name": "key", "value": "javax.crypto.spec.SecretKeySpec", "hashCode": "1f2e3d4"}
+        event = {**COMMON, "javaClass": "a.B", "argsIn": [key], "returnValue": {"type": "a.B", "value": "a.B", "hashCode": "c437358"}}
+
+        assert minimal_event(event) == {
+            "javaClass": "a.B",
+            "argsIn": [{"name": "key", "value": "javax.crypto.spec.SecretKeySpec"}],
+            "returnValue": {"value": "a.B"},
+        }
+
     def test_keeps_exception(self):
         assert minimal_event({**COMMON, "javaClass": "a.B", "exception": "a.Error: x"}) == {"javaClass": "a.B", "exception": "a.Error: x"}
 

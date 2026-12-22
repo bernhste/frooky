@@ -6,7 +6,7 @@ const identityHash = (value: Java.Wrapper): string => (Java.use("java.lang.Syste
 
 describe("HashcodeDecoder", () => {
   describe("decode()", () => {
-    it("should decode a value as '<runtime class>@<hex identityHashCode()>'", () => {
+    it("should decode a value as its runtime class, with its hex identityHashCode() as hashCode", () => {
       const JavaObject = Java.use("java.lang.Object");
       const value = JavaObject.$new();
       const decoder = new HashCodeDecoder({ type: "java.lang.Object", settings: DEFAULT_DECODER_SETTINGS });
@@ -14,7 +14,7 @@ describe("HashcodeDecoder", () => {
       const result = decoder.decode(value);
 
       const expectedHash = identityHash(value);
-      expect(result).toEqual({ type: "java.lang.Object", value: `java.lang.Object@${expectedHash}` });
+      expect(result).toEqual({ type: "java.lang.Object", value: "java.lang.Object", hashCode: expectedHash });
     });
 
     it("should call neither an overridden toString() nor an overridden hashCode()", () => {
@@ -25,7 +25,7 @@ describe("HashcodeDecoder", () => {
 
       const result = decoder.decode(value);
 
-      expect(result).toEqual({ type: "java.math.BigInteger", value: `java.math.BigInteger@${identityHash(value)}` });
+      expect(result).toEqual({ type: "java.math.BigInteger", value: "java.math.BigInteger", hashCode: identityHash(value) });
     });
 
     it("should tell apart two distinct objects whose overridden hashCode() is content-based", () => {
@@ -52,8 +52,7 @@ describe("HashcodeDecoder", () => {
       const array = Java.array("int", [1, 2, 3]) as unknown as Java.Wrapper;
       const decoder = new HashCodeDecoder({ type: "[I", settings: DEFAULT_DECODER_SETTINGS });
 
-      expect(String(decoder.decode(array).value)).toMatch(/^\[I@[0-9a-f]+$/);
-      expect(decoder.decode(array)).toEqual(decoder.decode(array));
+      expect(decoder.decode(array)).toEqual({ type: "[I", value: "[I", hashCode: identityHash(array) });
     });
 
     it("should throw for a primitive, so the default decoder takes over", () => {
@@ -89,7 +88,7 @@ describe("HashcodeDecoder", () => {
       const result = decoder.decode(asInterface);
 
       const expectedHash = identityHash(value);
-      expect(result).toEqual({ type: "java.io.Serializable", value: `java.math.BigInteger@${expectedHash}` });
+      expect(result).toEqual({ type: "java.io.Serializable", value: "java.math.BigInteger", hashCode: expectedHash });
     });
   });
 });

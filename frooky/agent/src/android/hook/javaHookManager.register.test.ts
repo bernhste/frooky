@@ -380,6 +380,30 @@ describe("JavaHookManager", () => {
       expect(formatHashCode(bits.hashCode())).not.toBe(expected);
     });
 
+    it("gives an object decoded with `decoder: hashCode` the hashCode of the events about it", async () => {
+      const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
+      const manager = createTestHookManager(stackTrace, agent);
+      const or = { ...javaHook("java.util.BitSet", "or"), params: normalizeInputParams([["java.util.BitSet", "other", { decoder: "hashCode" }]]) };
+      const [orHooks, setHooks] = (await resultsOf(await manager.resolveHooks([or, javaHook("java.util.BitSet", "set")]))) as JavaHook[][];
+      const bits = Java.use("java.util.BitSet").$new();
+      const other = Java.use("java.util.BitSet").$new();
+
+      try {
+        manager.registerHooks(orHooks);
+        manager.registerHooks(setHooks);
+        other.set(1);
+        bits.or(other);
+      } finally {
+        manager.unregisterHooks(orHooks);
+        manager.unregisterHooks(setHooks);
+      }
+
+      const events = (agent.addEventToLog as unknown as Mock).mock.calls.map((call) => call[0] as JavaHookEvent);
+      const orEvent = events.find((event) => event.method === "or" && event.hashCode === formatHashCode(identityHashCode(bits)));
+      const setEvent = events.find((event) => event.method === "set" && event.hashCode === formatHashCode(identityHashCode(other)));
+      expect(orEvent?.argsIn).toEqual([{ type: "java.util.BitSet", name: "other", value: "java.util.BitSet", hashCode: setEvent?.hashCode }]);
+    });
+
     it("records no hashCode for a static method", async () => {
       const { manager, reverse, addEventToLog } = setup();
       const [hooks] = (await resultsOf(await manager.resolveHooks([javaHook("java.lang.Integer", "reverse")]))) as JavaHook[][];

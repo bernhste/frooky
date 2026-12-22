@@ -7,7 +7,7 @@ import { filteredCallCount } from "../../../shared/hook/hook";
 import { logger } from "../../../shared/logger";
 import { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { untilHooked } from "../../../shared/testSupport";
-import { sleepMilliseconds } from "../../../shared/utils";
+import { addressHashCode, sleepMilliseconds } from "../../../shared/utils";
 import { SwiftHook } from "./swiftHook";
 import { SwiftHookEvent } from "./swiftHookEvent";
 import { SwiftHookManager } from "./swiftHookManager";
@@ -53,6 +53,19 @@ describe("SwiftHookManager", () => {
       ]);
       expect(events[0].methodType).toBe("instance");
       expect(typeof events[0].hashCode).toBe("string");
+    });
+
+    it("gives a class instance decoded with `decoder: hashCode` the hash of its address, as the events about it have", async () => {
+      const boxes: NativePointer[] = [];
+      const returns = { ...DEFAULT_DECODER_SETTINGS, decoder: "hashCode" as const };
+
+      const events = await eventsOf(swiftHook("struct", "MastgTest", "box", { returns }), (address) => {
+        boxes.push(new NativeFunction(address, "pointer", [])());
+      });
+
+      const { hashCode, ...identified } = events[0].returnValue!;
+      expect(identified).toEqual({ type: "MASTestApp.MastgBox", value: "MASTestApp.MastgBox" });
+      expect(boxes.map(addressHashCode)).toContain(String(hashCode));
     });
 
     it("records a class method as static without hashCode, with a 64-bit Int as a decimal string", async () => {

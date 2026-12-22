@@ -10,6 +10,7 @@ import {
   SwiftBitmaskDecoder,
   SwiftConstantsDecoder,
   SwiftDataStringDecoder,
+  SwiftHashCodeDecoder,
   SwiftHexDecoder,
   SwiftHookValue,
   SwiftStringDecoder,
@@ -41,7 +42,13 @@ const CUSTOM_DECODERS: Record<SwiftDecoderName, (decodable: Decodable) => Decode
     assertSupportedType(decodable.type, "bitmask");
     return new SwiftBitmaskDecoder(decodable);
   },
+  hashCode: (decodable) => new SwiftHashCodeDecoder(decodable, typeDecoder(decodable)),
 };
+
+function typeDecoder(decodable: Decodable): Decoder<SwiftHookValue> {
+  if (decodable.type === "Swift.String" || decodable.type === "Swift.Character") return new SwiftStringDecoder(decodable);
+  return new SwiftValueDecoder(decodable);
+}
 
 export const SwiftDecoderResolver: DecoderResolver<SwiftHookValue> = {
   resolveDecoder(decodable: Decodable): Decoder<SwiftHookValue> {
@@ -52,7 +59,6 @@ export const SwiftDecoderResolver: DecoderResolver<SwiftHookValue> = {
       if (!factory) throw new Error(`Unknown decoder of Swift hooks: "${decoder}"`);
       return factory(qualified);
     }
-    if (qualified.type === "Swift.String" || qualified.type === "Swift.Character") return new SwiftStringDecoder(qualified);
-    return new SwiftValueDecoder(qualified);
+    return typeDecoder(qualified);
   },
 };

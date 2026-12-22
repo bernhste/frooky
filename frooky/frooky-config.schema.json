@@ -498,7 +498,7 @@
         "bitmask",
         "getters"
       ],
-      "description": "Decoders of Java hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`, `constant`, `bitmask`) and `getters` and `hashCode`. See docs/decoders.md."
+      "description": "Decoders of Java hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`, `hashCode`, `constant`, `bitmask`) and `getters`. See docs/decoders.md."
     },
     "InputConstantDecoder_JavaConstants": {
       "type": "object",
@@ -1060,6 +1060,7 @@
         "string",
         "base64",
         "hex",
+        "hashCode",
         "utf16",
         "fd",
         "sockaddr",
@@ -1071,7 +1072,7 @@
         "socketType",
         "socketDomain"
       ],
-      "description": "Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`, `constant`, `bitmask`), `utf16`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. See docs/decoders.md."
+      "description": "Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`, `constant`, `bitmask`), `utf16`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. `hashCode` decodes an object of Java (`jobject`) or of iOS (`id`, `CFTypeRef`) as its class and id. See docs/decoders.md."
     },
     "NativeBitmaskPresetName": {
       "type": "string",
@@ -1537,6 +1538,7 @@
         "string",
         "base64",
         "hex",
+        "hashCode",
         "constant",
         "bitmask",
         "utf16",
@@ -1558,10 +1560,11 @@
         "string",
         "base64",
         "hex",
+        "hashCode",
         "constant",
         "bitmask"
       ],
-      "description": "Decoders of Objective-C hooks, selected with `decoder:`: `string` decodes an `NSData` as UTF-8 text and any other object as its `-description`, `hex` and `base64` the bytes of an `NSData`, and `constant` and `bitmask` an integer. Values of C types (e.g. `int`, `char *`) also take the decoders of native hooks. See docs/decoders-objc.md."
+      "description": "Decoders of Objective-C hooks, selected with `decoder:`: `string` decodes an `NSData` as UTF-8 text and any other object as its `-description`, `hex` and `base64` the bytes of an `NSData`, `hashCode` an object as its class and id, and `constant` and `bitmask` an integer. Values of C types (e.g. `int`, `char *`) also take the decoders of native hooks. See docs/decoders-objc.md."
     },
     "NativeDecoderName": {
       "type": "string",
@@ -1569,6 +1572,7 @@
         "string",
         "base64",
         "hex",
+        "hashCode",
         "utf16",
         "fd",
         "sockaddr",
@@ -1582,7 +1586,7 @@
         "socketType",
         "socketDomain"
       ],
-      "description": "Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`, `constant`, `bitmask`), `utf16`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. See docs/decoders.md."
+      "description": "Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`, `constant`, `bitmask`), `utf16`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. `hashCode` decodes an object of Java (`jobject`) or of iOS (`id`, `CFTypeRef`) as its class and id. See docs/decoders.md."
     },
     "InputValueObject_ObjcValueType_InputParamSettings_ObjcValueDecoderName_EnumConstants": {
       "type": "object",
@@ -1680,6 +1684,7 @@
         "string",
         "base64",
         "hex",
+        "hashCode",
         "utf16",
         "fd",
         "sockaddr",
@@ -1919,10 +1924,11 @@
         "string",
         "base64",
         "hex",
+        "hashCode",
         "constant",
         "bitmask"
       ],
-      "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
+      "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), `hashCode` decodes a class instance as its class and id, and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
     },
     "InputValueObject_SwiftValueType_InputParamSettings_SwiftDecoderName_EnumConstants": {
       "type": "object",
@@ -2019,9 +2025,10 @@
       "enum": [
         "string",
         "base64",
-        "hex"
+        "hex",
+        "hashCode"
       ],
-      "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
+      "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), `hashCode` decodes a class instance as its class and id, and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
     },
     "SwiftTypeName": {
       "type": "string",

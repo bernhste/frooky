@@ -4,6 +4,7 @@ import { Decodable } from "../shared/decoders/decodable";
 import { DecodedValue } from "../shared/decoders/decodedValue";
 import { DecoderResolver } from "../shared/decoders/decoderResolver";
 import { ObjcDecoderResolver } from "./objc/decoders/objcDecoderResolver";
+import { isTaggedPointer } from "./objc/decoders/objcObjectDecoder";
 
 const CORE_FOUNDATION_TYPE = /^(?:const )?((?:CF|Sec)\w+Ref)(?: ?(\*))?$/;
 const OBJC_POINTER_TYPES = new Set(["id", "Class", "SEL", "IMP"]);
@@ -16,8 +17,7 @@ let mallocSize: NativeFunction<number | UInt64, [NativePointer]> | null = null;
 // A function that fails can leave an out parameter as it was, e.g. uninitialized. Reading the class of something that
 // is no object would crash the app.
 function isObject(address: NativePointer): boolean {
-  const isTaggedPointer = !address.shr(63).isNull();
-  if (isTaggedPointer) return true;
+  if (isTaggedPointer(address)) return true;
   mallocSize ??= new NativeFunction(Module.getGlobalExportByName("malloc_size"), "size_t", ["pointer"]);
   return Number(mallocSize(address)) > 0;
 }
@@ -47,7 +47,10 @@ class CoreFoundationDecoder extends Decoder<NativePointer> {
 export const IosNativeDecoderResolver: DecoderResolver<NativePointer> = {
   resolveDecoder(decodable: Decodable): Decoder<NativePointer> {
     const match = CORE_FOUNDATION_TYPE.exec(decodable.type.trim());
-    if (!match) return NativeDecoderResolver.resolveDecoder(decodable);
+    if (!match) {
+      const isObjectId = decodable.settings.decoder === "hashCode" && decodable.type.trim() === "id";
+      return (isObjectId ? ObjcDecoderResolver : NativeDecoderResolver).resolveDecoder(decodable);
+    }
     const [, name, pointer] = match;
     const objcType = pointer ? "id *" : name === "CFTypeRef" ? "id" : "NSObject *";
     return new CoreFoundationDecoder(decodable, ObjcDecoderResolver.resolveDecoder({ ...decodable, type: objcType }), pointer !== undefined);

@@ -133,6 +133,14 @@ describe("ObjcHookManager", () => {
       }
     });
 
+    it("gives an object decoded with `decoder: hashCode` the hashCode of the events about it", async () => {
+      const params = normalizeInputParams([["id", "value", { decoder: "hashCode" }]]);
+      const events = await eventsOf(objcHook("-echo:", { params }), () => instance.echo_(instance));
+
+      expect(events[0].argsIn).toEqual([{ type: "id", name: "value", value: CLASS_NAME, hashCode: events[0].hashCode }]);
+      expect(events[0].hashCode).toBeDefined();
+    });
+
     it("records a class method without hashCode", async () => {
       const events = await eventsOf(objcHook("+version"), () => TestClass.version());
 

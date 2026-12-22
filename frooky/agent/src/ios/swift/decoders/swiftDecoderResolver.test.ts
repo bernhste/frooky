@@ -1,5 +1,6 @@
 import ObjC from "frida-objc-bridge";
 import { resolveType } from "frida-swift-bridge/abi";
+import { addressHashCode } from "../../../shared/utils";
 import { truncateUtf8String } from "./swiftDecoders";
 import { decode, decoderFor, optionalMetadata, tupleMetadata } from "./swiftTestValues";
 
@@ -45,6 +46,18 @@ describe("SwiftDecoderResolver", () => {
     const nsString = ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String("1.5"));
     expect(decoderFor("__C.NSString").decode(nsString.handle).value).toEqual({ type: "NSString", value: "1.5" });
     expect(decode("Swift.Optional<__C.NSString>", null, {}, optionalMetadata(resolveType("__C.NSString")!))).toBeNull();
+  });
+
+  it("decodes an Objective-C object with decoder: hashCode as its class, with the hash of its address as hashCode", () => {
+    const dictionary = ObjC.classes.NSMutableDictionary.dictionary();
+    const decoder = decoderFor("Swift.Optional<__C.NSDictionary>", { decoder: "hashCode" });
+
+    expect(decoder.decode(dictionary.handle)).toEqual({
+      type: "Swift.Optional<__C.NSDictionary>",
+      value: "NSDictionary",
+      hashCode: addressHashCode(dictionary.handle),
+    });
+    expect(decoder.decoderName).toBe("SwiftHashCodeDecoder");
   });
 
   it("decodes an enum case, a tuple with labels, an Optional declared with ? and an Array declared with sugar", () => {

@@ -58,13 +58,19 @@ A value that [`set`](./set-values.md) changed also has an `originalValue`: what 
 { "type": "int", "name": "flags", "originalValue": 42, "value": 7 }
 ```
 
+An object decoded with [`decoder: hashCode`](./decoders.md#hashcode-follow-an-object) has its class as `value`, and the [`hashCode`](#hashcode) of the events about it:
+
+```json
+{ "type": "java.security.Key", "name": "key", "value": "javax.crypto.spec.SecretKeySpec", "hashCode": "75da55a" }
+```
+
 Empty fields are left out: `argsIn` and `argsOut` without arguments, the `returnValue` of `void`, an empty `stackTrace`, and the `errno` of a call that succeeded. Decoded values are always kept, also `""`, `[]`, `{}` and `null`.
 
 If a Java method throws, its `out` parameters aren't decoded. The error of a Swift method is described as an `NSError`, or by its address if it can't be bridged. See [`04_exceptions.yaml`](./examples/android/java/02_parameters_and_return_values/04_exceptions.yaml).
 
 ### `hashCode`
 
-Events with the same `hashCode` are about the same object or function. Hash codes can collide.
+Events with the same `hashCode` are about the same object or function.
 
 | Hook               | Hash of                                    | None for                                 |
 | ------------------ | ------------------------------------------ | ---------------------------------------- |
@@ -72,7 +78,10 @@ Events with the same `hashCode` are about the same object or function. Hash code
 | Objective-C, Swift | The address of the instance                | Class and static methods, structs, enums |
 | Native             | The address of the function                |                                          |
 
-[`decoder: hashCode`](./decoders-java.md#hashcode) shows the same hash code for a Java argument or return value.
+An argument or return value decoded with [`decoder: hashCode`](./decoders.md#hashcode-follow-an-object) has a `hashCode` too: the same text as the `hashCode` of the events about that object, in every kind of hook.
+
+- **One run:** the hash codes of the next run are different.
+- **Two objects can have the same one:** hash codes can collide, and on iOS a new object can get the address of one that was freed.
 
 ## `hook-java` Events
 
@@ -207,12 +216,12 @@ Arguments without a name in `params` are named by their label, and generic param
 
 `-m`/`--minimal` only writes these fields, in the same structure as the full output:
 
-| Field                                           | Difference to the full output                                      |
-| ----------------------------------------------- | ------------------------------------------------------------------ |
-| `javaClass`, `objcClass`, `swiftType`, `module` | None. The one that is there tells the kind of hook                 |
-| `method`, `symbol`, `offset`                    | No `symbol` for Swift hooks                                        |
-| `argsIn`, `argsOut`, `returnValue`              | No declared `type`. Types inside a value stay, and so does `errno` |
-| `exception`, `stackTrace`                       | None                                                               |
+| Field                                           | Difference to the full output                                                        |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `javaClass`, `objcClass`, `swiftType`, `module` | None. The one that is there tells the kind of hook                                   |
+| `method`, `symbol`, `offset`                    | No `symbol` for Swift hooks                                                          |
+| `argsIn`, `argsOut`, `returnValue`              | No declared `type` and no `hashCode`. Types inside a value stay, and so does `errno` |
+| `exception`, `stackTrace`                       | None                                                                                 |
 
 The example of [`hook-java`](#hook-java-events) becomes:
 

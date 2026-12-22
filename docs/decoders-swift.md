@@ -37,6 +37,7 @@ Nested values count against `maxDepth`. Swift hooks support the shared decoders:
 | `base64`   | Base64 text in a `Swift.String`, `Swift.Character` or `Foundation.Data`, decoded as in [`base64`](./decoders.md#base64-decode-base64-text)                      |
 | `constant` | A Swift integer, an imported C enum or the `rawValue` of a struct as the name of its constant, e.g. `{ constant: { open: 1 } }`                                 |
 | `bitmask`  | A Swift integer, an imported C option set or the `rawValue` of an `OptionSet` as the names of the constants whose bits are set, e.g. `{ bitmask: { read: 1 } }` |
+| `hashCode` | An instance of a class as its class, with the `hashCode` of the events about it, see [`hashCode`](./decoders.md#hashcode-follow-an-object)                      |
 
 An `OptionSet` written in Swift, e.g. `JSONEncoder.OutputFormatting` or one of the app's own, is a struct whose only field is an integer named `rawValue`. Without a decoder it is shown as that struct, e.g. `{ "rawValue": "3" }`, and with `decoder: { bitmask: { prettyPrinted: 1, sortedKeys: 2 } }` as `["prettyPrinted", "sortedKeys"]`. Its names and values come from the hook file. An enum or option set imported from C, e.g. `URLRequest.CachePolicy`, is shown by name without a decoder, see [Apple's Enums](./decoders.md#ios-hooks-apples-enums).
 

@@ -10,6 +10,7 @@ import {
   ObjcBase64Decoder,
   ObjcClassDecoder,
   ObjcDescriptionDecoder,
+  ObjcHashCodeDecoder,
   ObjcHexDecoder,
   ObjcObjectDecoder,
   ObjcObjectPointerDecoder,
@@ -23,6 +24,7 @@ const OBJECT_DECODERS: Partial<Record<ObjcDecoderName, ObjcDecoderConstructor>> 
   string: ObjcDescriptionDecoder,
   hex: ObjcHexDecoder,
   base64: ObjcBase64Decoder,
+  hashCode: ObjcHashCodeDecoder,
 };
 
 export const ObjcDecoderResolver: DecoderResolver<NativePointer> = {

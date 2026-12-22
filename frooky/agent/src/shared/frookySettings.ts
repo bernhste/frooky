@@ -179,7 +179,7 @@ export type ByteFormat = "auto" | "hex" | "string";
 
 /**
  * Decoders of Java hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`,
- * `constant`, `bitmask`) and `getters` and `hashCode`. See docs/decoders.md.
+ * `hashCode`, `constant`, `bitmask`) and `getters`. See docs/decoders.md.
  *
  * @public
  */
@@ -201,7 +201,8 @@ export type NativeConstantsPresetName = "socketDomain";
 
 /**
  * Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`,
- * `constant`, `bitmask`), `utf16`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. See docs/decoders.md.
+ * `constant`, `bitmask`), `utf16`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. `hashCode` decodes an
+ * object of Java (`jobject`) or of iOS (`id`, `CFTypeRef`) as its class and id. See docs/decoders.md.
  *
  * @public
  */
@@ -209,6 +210,7 @@ export type NativeDecoderName =
   | "string"
   | "base64"
   | "hex"
+  | "hashCode"
   | "utf16"
   | "fd"
   | "sockaddr"
@@ -220,12 +222,13 @@ export type NativeDecoderName =
 
 /**
  * Decoders of Objective-C hooks, selected with `decoder:`: `string` decodes an `NSData` as UTF-8 text and any other
- * object as its `-description`, `hex` and `base64` the bytes of an `NSData`, and `constant` and `bitmask` an integer.
- * Values of C types (e.g. `int`, `char *`) also take the decoders of native hooks. See docs/decoders-objc.md.
+ * object as its `-description`, `hex` and `base64` the bytes of an `NSData`, `hashCode` an object as its class and id,
+ * and `constant` and `bitmask` an integer. Values of C types (e.g. `int`, `char *`) also take the decoders of native
+ * hooks. See docs/decoders-objc.md.
  *
  * @public
  */
-export type ObjcDecoderName = "string" | "base64" | "hex" | "constant" | "bitmask";
+export type ObjcDecoderName = "string" | "base64" | "hex" | "hashCode" | "constant" | "bitmask";
 
 /**
  * Decoders accepted in Objective-C hooks: Objective-C object decoders plus native decoders for C-typed values.
@@ -237,12 +240,12 @@ export type ObjcValueDecoderName = ObjcDecoderName | NativeDecoderName;
 /**
  * Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`)
  * as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String`
- * (and `hex` numbers as their bits), and `constant` and `bitmask` decode an integer or imported C enum/option set.
- * See docs/decoders-swift.md.
+ * (and `hex` numbers as their bits), `hashCode` decodes a class instance as its class and id, and `constant` and
+ * `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md.
  *
  * @public
  */
-export type SwiftDecoderName = "string" | "base64" | "hex" | "constant" | "bitmask";
+export type SwiftDecoderName = "string" | "base64" | "hex" | "hashCode" | "constant" | "bitmask";
 
 /**
  * Name of a decoder of any platform. A hook accepts only the decoders of its kind.

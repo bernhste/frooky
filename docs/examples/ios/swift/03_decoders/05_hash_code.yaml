@@ -1,0 +1,30 @@
+metadata:
+  name: "Decoders (iOS, Swift, preview): Follow an Object with hashCode"
+  description: |
+    `decoder: hashCode` shows a class instance as its class and its `hashCode`, which is the `hashCode` of the events
+    about this instance. A struct or an enum has no identity and is decoded as without a decoder.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/05_hash_code.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/05_hash_code.yaml      (iOS Simulator on this Mac)
+# See:    docs/decoders.md#hashcode-follow-an-object
+
+hookCollections:
+  # Docs: https://developer.apple.com/documentation/foundation/jsonencoder
+  - swiftClass: Foundation.JSONEncoder
+    hooks:
+      # Docs: https://developer.apple.com/documentation/foundation/jsonencoder/init()
+      - method: init()
+        returns: { decoder: hashCode }
+      # func encode<T>(_ value: T) throws -> Data where T : Encodable
+      # Docs: https://developer.apple.com/documentation/foundation/jsonencoder/encode(_:)
+      - encode(_:)
+
+# Expected events (the hash codes differ in every run):
+#   init():     hashCode "769c8c1", returnValue {type: Foundation.JSONEncoder, value: "Foundation.JSONEncoder", hashCode: "769c8c1"}
+#   encode(_:): hashCode "769c8c1", the encoder that init() returned, argsIn [{type: "Swift.Dictionary<Swift.String, Swift.String>",
+#               value: {token: "frooky-token", user: "admin"}}], returnValue {type: Foundation.Data, value: "{\"token\":\"frooky-token\",\"user\":\"admin\"}"}
+#   And an init() and an encode(_:) event of the encoder in DemoResults.toJson(), with another hashCode.

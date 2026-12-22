@@ -1,6 +1,7 @@
 import ObjC from "frida-objc-bridge";
 import { knownDeclaration } from "../native/knownFunctions";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS } from "../shared/defaultValues";
+import { addressHashCode } from "../shared/utils";
 import { KNOWN_FUNCTIONS } from "./iosKnownFunctions";
 import { IosNativeDecoderResolver, isIosPointerType } from "./iosNativeDecoderResolver";
 
@@ -67,5 +68,25 @@ describe("IosNativeDecoderResolver", () => {
 
   it("decodes any other type like a native hook", () => {
     expect(decode("int", ptr(7)).value).toBe(7);
+  });
+
+  describe("decoder: hashCode", () => {
+    const identify = (type: string, value: NativePointer) =>
+      IosNativeDecoderResolver.resolveDecoder({ type, settings: { ...DEFAULT_DECODER_SETTINGS, decoder: "hashCode" } }).decode(value);
+
+    it("decodes a Core Foundation value and an id as the class of the object, with the hash of its address as hashCode", () => {
+      const dictionary = ObjC.classes.NSMutableDictionary.dictionary();
+      const hashCode = addressHashCode(dictionary.handle);
+
+      expect(identify("CFDictionaryRef", dictionary.handle)).toEqual({ type: "CFDictionaryRef", value: "NSDictionary", hashCode });
+      expect(identify("CFTypeRef", dictionary.handle)).toEqual({ type: "CFTypeRef", value: "NSDictionary", hashCode });
+      expect(identify("id", dictionary.handle)).toEqual({ type: "id", value: "NSDictionary", hashCode });
+      expect(identify("CFDictionaryRef", NULL)).toEqual({ type: "CFDictionaryRef", value: null });
+    });
+
+    it("throws for a pointer whose type names no object", () => {
+      expect(() => identify("SSL *", NULL)).toThrow("decoder 'hashCode' doesn't decode a value of type 'SSL *'");
+      expect(() => identify("void *", NULL)).toThrow("CFTypeRef");
+    });
   });
 });

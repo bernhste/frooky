@@ -1,0 +1,42 @@
+metadata:
+  name: "Decoders (iOS, Objective-C): Follow an Object with hashCode"
+  description: |
+    `decoder: hashCode` shows an object as its class and its `hashCode`, which is the `hashCode` of the events about
+    this object. Here it tells which object a notification center calls.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/04_hash_code.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/04_hash_code.yaml      (iOS Simulator on this Mac)
+# See:    docs/decoders.md#hashcode-follow-an-object
+
+hookCollections:
+  # Docs: https://developer.apple.com/documentation/foundation/notificationcenter/addobserver(_:selector:name:object:)
+  - objcClass: NSNotificationCenter
+    settings:
+      callerFilter: { startsWith: MASTestApp }
+    hooks:
+      - method: "-addObserver:selector:name:object:"
+        params:
+          - [id, observer, { decoder: hashCode }]
+          - [SEL, selector]
+          - ["NSString *", name]
+          - [id, object]
+
+  # MastgSession of the module MASTestApp, by its mangled Objective-C name
+  - objcClass: _TtC10MASTestApp12MastgSession
+    hooks:
+      # @objc func didLogIn(_ notification: Notification)
+      - method: "-didLogIn:"
+        params:
+          - [id, notification, { decoder: hashCode }]
+
+# Expected events (the hash codes differ in every run):
+#   -addObserver:selector:name:object: hashCode "524dc51" (the notification center),
+#                                      argsIn [{type: id, name: observer, value: "MASTestApp.MastgSession", hashCode: "5e05af1"},
+#                                      {type: SEL, name: selector, value: "didLogIn:"},
+#                                      {type: "NSString *", name: name, value: "MastgSessionDidLogIn"}, {type: id, name: object, value: null}]
+#   -didLogIn:                         hashCode "5e05af1", the observer,
+#                                      argsIn [{type: id, name: notification, value: "NSConcreteNotification", hashCode: "bc93221"}]

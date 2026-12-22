@@ -74,6 +74,12 @@ export function identityHashCode(object: NativePointer): number {
   return identityHashCodeOf(env, object);
 }
 
+// ART ends the app if a Java method is called through JNI while an exception is pending.
+export function isExceptionPending(): boolean {
+  const env: JniEnv = Java.vm.getEnv();
+  return jniFunctions(env).exceptionCheck(env.handle) !== 0;
+}
+
 // The first `limit` characters of a java.lang.String and one more if it is longer, so that a caller sees that it is.
 export function readJavaString(string: NativePointer, limit: number): string {
   const env: JniEnv = Java.vm.getEnv();

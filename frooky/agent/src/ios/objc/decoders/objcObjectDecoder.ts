@@ -3,7 +3,7 @@ import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { childSettings, expansionLimit } from "../../../shared/decoders/recursiveDecoder";
 import { DecoderSettings } from "../../../shared/frookySettings";
-import { addEntry, truncateString } from "../../../shared/utils";
+import { addEntry, addressHashCode, truncateString } from "../../../shared/utils";
 import { bytesToString, base64ReadLimit, decodeBase64Value, formatBytes, toHex } from "../../../shared/bytes";
 import { objcMessages } from "../objcMessages";
 
@@ -236,6 +236,28 @@ export class ObjcBase64Decoder extends Decoder<NativePointer> {
     const { maxLength } = this.settings;
     const [bytes, truncated] = objectBytes(value, base64ReadLimit(maxLength));
     return { type: this.type, name: this.name, value: decodeBase64Value(bytesToString(bytes), maxLength, truncated) };
+  }
+}
+
+// A tagged pointer holds the value itself, e.g. of a short NSString or a small NSNumber: it is no address of an object.
+export function isTaggedPointer(pointer: NativePointer): boolean {
+  return !pointer.shr(63).isNull();
+}
+
+export function objectIdentity(object: NativePointer): Pick<DecodedValue, "value" | "hashCode"> {
+  return { value: classInfo(object)?.publicName ?? className(object), hashCode: addressHashCode(object) };
+}
+
+export class ObjcHashCodeDecoder extends Decoder<NativePointer> {
+  readonly decoderName = "ObjcHashCodeDecoder";
+  readonly description = "Decodes an object as its class, with a hash of its address as `hashCode`, the `hashCode` of the events about it.";
+
+  private readonly valueDecoder = new ObjcObjectDecoder(this.decodable);
+
+  decode(value: NativePointer): DecodedValue {
+    if (value.isNull()) return { type: this.type, name: this.name, value: null };
+    if (isTaggedPointer(value)) return this.valueDecoder.decode(value);
+    return { type: this.type, name: this.name, ...objectIdentity(value) };
   }
 }
 

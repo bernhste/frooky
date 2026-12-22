@@ -48,10 +48,18 @@ const constantsPreset =
   (decodable) =>
     new NativeConstantsDecoder(decodable, resolvePreset(name) ?? null);
 
+// The platforms decode the objects they have. Another pointer has no class, and its address already identifies it.
+const hashCode: NativeDecoderFactory = (decodable) => {
+  throw new Error(
+    `decoder 'hashCode' doesn't decode a value of type '${decodable.type}': it takes an object, i.e. a jobject on Android, or an id or a Core Foundation type such as CFTypeRef on iOS`,
+  );
+};
+
 const CUSTOM_DECODER_REGISTRY: Record<NativeDecoderName, NativeDecoderFactory> = {
   string: (decodable) => new NativeStringDecoder(decodable),
   base64: (decodable) => new NativeBase64Decoder(decodable),
   hex: (decodable) => new NativeHexDecoder(decodable),
+  hashCode,
   utf16: (decodable) => new NativeUtf16Decoder(decodable),
   fd: (decodable) => new NativeFdDecoder(decodable),
   sockaddr: (decodable) => new NativeSockaddrDecoder(decodable),

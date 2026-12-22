@@ -30,6 +30,7 @@ A native value has no type at runtime, so frooky uses the type from the hook fil
 | Any other name                                                       | The hook is skipped, see [Own Type Names](#own-type-names)                                              |
 
 - `const` and `volatile` are ignored.
+- A reference of JNI such as `jobject` has another address in each call. [`decoder: hashCode`](./decoders.md#hashcode-follow-an-object) shows the object it refers to, as do the events of Java hooks. On iOS it does so for an `id` and a value of Core Foundation.
 - A plain `char` is a number from 0 to 255 on Android devices (arm64), and from -128 to 127 on iOS and in x86_64 emulators, as in C. `signed char` and `unsigned char` are the same everywhere.
 - These POSIX names are known: `pid_t`, `uid_t`, `gid_t`, `id_t`, `key_t`, `socklen_t`, `nfds_t`, `useconds_t`, `ino_t`, `in_addr_t` and `in_port_t`. The last two are in network byte order, so port 443 is shown as `47873`.
 - A struct passed by value can't be decoded. Leave out it and the parameters after it. On x86_64, a function that returns a struct of more than 16 bytes has a hidden first parameter: declare it as a `void *`.

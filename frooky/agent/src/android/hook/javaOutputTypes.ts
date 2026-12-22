@@ -21,5 +21,9 @@ function withJavaTypes(value: unknown): unknown {
 }
 
 export function toJavaOutput(decoded: DecodedValue): DecodedValue {
+  // The value of `decoder: hashCode` is the object's class.
+  if (decoded.hashCode !== undefined && typeof decoded.value === "string") {
+    return { ...decoded, type: toJavaTypeName(decoded.type), value: toJavaTypeName(decoded.value) };
+  }
   return { ...decoded, type: toJavaTypeName(decoded.type), value: decoded.type === CONTENT_VALUES ? decoded.value : withJavaTypes(decoded.value) };
 }

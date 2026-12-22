@@ -1,15 +1,15 @@
 import ObjC from "frida-objc-bridge";
 import Swift, { EnumType, StructType, SwiftValueObject } from "frida-swift-bridge";
-import { metadataOf } from "frida-swift-bridge/abi";
+import { asSwiftObject, ClassInstance, MetadataKind, metadataOf, resolveType } from "frida-swift-bridge/abi";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { decodeBitmask, decodeConstant } from "../../../shared/decoders/constantNames";
 import { Decodable } from "../../../shared/decoders/decodable";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { childSettings, expansionLimit } from "../../../shared/decoders/recursiveDecoder";
 import { ByteFormat, DecoderSettings } from "../../../shared/frookySettings";
-import { addEntry } from "../../../shared/utils";
+import { addEntry, addressHashCode } from "../../../shared/utils";
 import { base64ReadLimit, bytesToString, decodeBase64Value, formatBytes, toHex, trimIncompleteUtf8Tail } from "../../../shared/bytes";
-import { decodeObject } from "../../objc/decoders/objcObjectDecoder";
+import { decodeObject, isTaggedPointer, objectIdentity } from "../../objc/decoders/objcObjectDecoder";
 import { importedCKindOf, ImportedCKind, unwrapInterceptorValue, unwrapSwiftCharacter } from "../swiftBridgeWorkarounds";
 import { closingBracket, splitTopLevel, unwrapOptionalTypeDeclaration } from "../swiftMethodDeclaration";
 import { GENERIC_PARAMETER } from "../swiftTypeNames";
@@ -650,6 +650,44 @@ export class SwiftBitmaskDecoder extends UnwrappedSwiftDecoder {
   protected decodeUnwrapped(value: unknown): unknown {
     const int = readIntegerForConstants(value, this.baseType);
     return int ? decodeBitmask(int.bits, this.constantSet) : this.decodeByType(value);
+  }
+}
+
+const isSwiftClassName = cachedByType((typeName) => {
+  try {
+    return resolveType(typeName)?.kind === MetadataKind.Class;
+  } catch {
+    return false;
+  }
+});
+
+// The class and id of a class instance, also of an Objective-C class. Undefined for a value, which has no identity.
+function instanceIdentity(unwrapped: unknown, baseType: string): Pick<DecodedValue, "value" | "hashCode"> | undefined {
+  // A hook gets an instance as an object of the bridge or, e.g. as a return value, as its address.
+  const instance = unwrapped instanceof NativePointer && isSwiftClassName(baseType) ? asSwiftObject(new ClassInstance(unwrapped)) : unwrapped;
+  if (isSwiftBridgeObject(instance)) {
+    if (instance.$kind !== "object" || instance.$handle.isNull()) return undefined;
+    return { value: instance.$type.name, hashCode: addressHashCode(instance.$handle) };
+  }
+  if (!(instance instanceof NativePointer) || instance.isNull() || isTaggedPointer(instance)) return undefined;
+  return importedCKindOf(baseType) === "object" || isObjcClassName(baseType) ? objectIdentity(instance) : undefined;
+}
+
+export class SwiftHashCodeDecoder extends Decoder<SwiftHookValue> {
+  readonly decoderName = "SwiftHashCodeDecoder";
+  readonly description =
+    "Decodes a class instance as its class, with a hash of its address as `hashCode`, the `hashCode` of the events about it. A struct or enum is decoded as without a decoder.";
+
+  constructor(
+    decodable: Decodable,
+    private readonly valueDecoder: Decoder<SwiftHookValue>,
+  ) {
+    super(decodable);
+  }
+
+  decode(value: SwiftHookValue): DecodedValue {
+    const identity = instanceIdentity(unwrapInterceptorValue(value, this.type), stripOptionalLayers(this.type));
+    return identity ? { type: this.type, name: this.name, ...identity } : this.valueDecoder.decode(value);
   }
 }
 

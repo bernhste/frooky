@@ -44,7 +44,7 @@ hookCollections:
         params:
           - [org.owasp.mastestapp.UserProfile, profile, { decoder: getters }]
 
-      # `hashCode`: <class>@<identity hash code>, the `hashCode` of events about the same object
+      # `hashCode`: the class, and the `hashCode` of the events about the same object (06_hash_code.yaml)
       - method: receiveBigInteger
         params:
           - [java.math.BigInteger, number, { decoder: hashCode }]
@@ -100,7 +100,7 @@ hookCollections:
 #   receiveInt:        "0x7fffffff"
 #   receiveBase64:     "Hello frooky", and "0x000102030405060708090a0b0c0d0e0f" (a second event)
 #   receiveProfile:    [{name: age, value: 42}, {name: name, value: "alice"}, {name: admin, value: true}] (in the order of reflection)
-#   receiveBigInteger: "java.math.BigInteger@<identity hash code>"
+#   receiveBigInteger: "java.math.BigInteger", with hashCode "7791802" (another one in every run)
 #   receiveMode:       mode "MODE_DECRYPT", and opmode "DECRYPT" (a second event)
 #   Builder.$init:     keystoreAlias "TestKeyPair", purposes ["PURPOSE_SIGN", "PURPOSE_VERIFY"]
 #   Cipher.init:       opmode "ENCRYPT_MODE"

@@ -241,6 +241,16 @@ class TestFormatHookEvent:
         start = lines.index("│ returns:")
         assert lines[start + 1 : start + 4] == ["│     int", "│       -1", "│       errno: ENOENT (No such file or directory)"]
 
+    def test_hash_code_of_a_decoded_object_is_printed_below_its_class(self):
+        key = {"type": "java.security.Key", "name": "key", "value": "javax.crypto.spec.SecretKeySpec", "hashCode": "1f2e3d4"}
+        hook = {"type": "hook-java", "javaClass": "C", "method": "m", "argsIn": [key], "returnValue": {"type": "C", "value": "C", "hashCode": "c437358"}}
+
+        lines = _plain(format_hook_event(hook))
+
+        start = lines.index("│ arguments in:")
+        assert lines[start + 1 : start + 4] == ["│     java.security.Key key", "│       'javax.crypto.spec.SecretKeySpec'", "│       hashCode: 1f2e3d4"]
+        assert lines[lines.index("│ returns:") + 1 :][:3] == ["│     C", "│       'C'", "│       hashCode: c437358"]
+
     def test_errno_without_a_name_is_printed_as_its_number(self):
         errno = {"number": 9999, "name": None, "message": "Unknown error 9999"}
         hook = {"type": "hook-native", "module": "libc.so", "symbol": "f", "returnValue": {"type": "int", "value": -1, "errno": errno}}

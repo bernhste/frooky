@@ -9,7 +9,6 @@ How frooky decodes the parameters and return values of Java and Kotlin methods. 
   - [Classes Decoded Through Their Getters](#classes-decoded-through-their-getters)
 - [Java-Only Decoders](#java-only-decoders)
   - [`getters`](#getters)
-  - [`hashCode`](#hashcode)
 - [Return Values](#return-values)
 
 <!-- /TOC -->
@@ -104,7 +103,7 @@ The AndroidX classes aren't found by name if the app is minified with R8. For an
 
 ## Java-Only Decoders
 
-Java hooks have the [shared decoders](./decoders.md#shared-decoders) `string`, `base64`, `hex`, `constant` and `bitmask`, and these two. See [`03_custom_decoders.yaml`](./examples/android/java/03_decoders/03_custom_decoders.yaml).
+Java hooks have the [shared decoders](./decoders.md#shared-decoders) `string`, `base64`, `hex`, `constant`, `bitmask` and `hashCode`, and this one. See [`03_custom_decoders.yaml`](./examples/android/java/03_decoders/03_custom_decoders.yaml).
 
 ### `getters`
 
@@ -119,20 +118,6 @@ hooks:
 ```
 
 This decodes `profile` as `[{ "name": "age", "value": 42 }, { "name": "name", "value": "alice" }, { "name": "admin", "value": true }]`, in the order of reflection. Each getter value is decoded one `maxDepth` level deeper, with the decoder frooky picks for it, not through its getters again: the `Class` that `getDeclaringClass()` of an enum returns is decoded as `"class <name>"`.
-
-### `hashCode`
-
-`decoder: hashCode` renders an object as `<class>@<identity hash code in hex>`, like the default `Object.toString()`, without calling the object's own `toString()` or `hashCode()`:
-
-```yaml
-javaClass: org.owasp.mastestapp.MastgTest
-hooks:
-  - method: receiveBigInteger
-    params:
-      - [java.math.BigInteger, number, { decoder: hashCode }]
-```
-
-This decodes `number` as `"java.math.BigInteger@<identity hash code in hex>"`. The identity hash code (`System.identityHashCode()`) is the [`hashCode`](./output.md) of the events about the same object, e.g. of a hooked method that returns `this`, so decoded values and events can be matched. It doesn't change while the object changes, and two distinct objects have different ones, even if they are equal. Hash codes can collide. A primitive array is named by its type descriptor, e.g. `[I@c437358`. Primitives, strings and arrays of strings have no identity, they are decoded as if no `decoder` were set.
 
 ## Return Values
 

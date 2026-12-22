@@ -17,6 +17,7 @@ Settled with the maintainer. Don't propose the opposite again without a new reas
 
 - **The hook managers stay separate.** `JavaHookManager`, `NativeHookManager`, `ObjcHookManager` and `SwiftHookManager` aren't merged to save lines: they differ for real reasons, and readability and architecture come before the smallest code. Ask before moving code of theirs into shared helpers.
 - **`set` stays slim.** Overwriting arguments and return values isn't frooky's main feature (`docs/design-goals.md`, "Complex instrumentation"). It builds only what YAML has a form for (text, numbers, booleans, bytes, lists, maps, null) and logs a warning for everything else, leaving the call unchanged. Don't add a conversion for a single class (`NSURL`, `Uri`, `NSDate`): prefer the warning, and point to a `-l` script.
+- **One id per object.** `hashCode` identifies an object in every kind of hook. The `hashCode` of a value decoded with `decoder: hashCode` is the identical text as the `hashCode` of the events about that object, so that a tool compares them with `==`: no class name, prefix or other format in one of the two. The class is the `value`.
 - **What a hook file names is looked up on the host.** The host replaces it before the agent gets the file (e.g. `enum` by the constants of `frooky/ios-enums.json`), so the agent stays small and works standalone. Only what the running app knows stays in the agent: the types of Swift methods, the functions a wildcard matches.
 
 ## Things that bite

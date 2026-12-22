@@ -2,6 +2,7 @@ import ObjC from "frida-objc-bridge";
 import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import { MAX_DEPTH_MARKER } from "../../../shared/decoders/recursiveDecoder";
 import { DecoderSettings } from "../../../shared/frookySettings";
+import { addressHashCode } from "../../../shared/utils";
 import { ObjcDecoderResolver } from "./objcDecoderResolver";
 
 const decoderFor = (type: string, settings: Partial<DecoderSettings> = {}) =>
@@ -237,8 +238,36 @@ describe("ObjcDecoderResolver", () => {
       expect(decode("NSData *", NULL, { decoder: "string" })).toBeNull();
     });
 
+    it("hashCode decodes an object as its class, with the hash of its address as hashCode", () => {
+      const dictionary = ObjC.classes.NSMutableDictionary.dictionary();
+      const request = ObjC.classes.NSMutableURLRequest.alloc().init();
+      const decoded = (type: string, object: ObjC.Object) => decoderFor(type, { decoder: "hashCode" }).decode(object.handle);
+
+      expect(decoded("NSDictionary *", dictionary)).toEqual({
+        type: "NSDictionary *",
+        value: "NSDictionary",
+        hashCode: addressHashCode(dictionary.handle),
+      });
+      expect(decoded("id", request)).toEqual({ type: "id", value: "NSMutableURLRequest", hashCode: addressHashCode(request.handle) });
+      expect(decoded("id", ObjC.classes.NSString)).toEqual({
+        type: "id",
+        value: "NSString",
+        hashCode: addressHashCode(ObjC.classes.NSString.handle),
+      });
+    });
+
+    it("hashCode decodes a value that is held in the pointer itself as without a decoder, and nil as null", () => {
+      const decoded = (type: string, value: NativePointer) => decoderFor(type, { decoder: "hashCode" }).decode(value);
+
+      expect(decoded("NSString *", nsString("tagged").handle)).toEqual({ type: "NSString *", value: "tagged" });
+      expect(decoded("id", nsNumber(42).handle)).toEqual({ type: "id", value: { type: "NSNumber", value: 42 } });
+      expect(decoded("id", NULL)).toEqual({ type: "id", value: null });
+    });
+
     it("throws for a decoder that doesn't decode the type", () => {
       expect(() => decoderFor("SEL", { decoder: "hex" })).toThrow();
+      expect(() => decoderFor("SEL", { decoder: "hashCode" })).toThrow("decoder 'hashCode' doesn't decode a value of type 'SEL'");
+      expect(() => decoderFor("int", { decoder: "hashCode" })).toThrow("decoder 'hashCode' doesn't decode a value of type 'int'");
     });
   });
 

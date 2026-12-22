@@ -26,4 +26,5 @@ hookCollections:
 
 # Expected events:
 #   toggleCase:        returnValue {type: "byte[]", value: "0x46524f4f4b59"} (without the decoder: "FROOKY")
-#   receiveBigInteger: returnValue {type: java.math.BigInteger, value: "java.math.BigInteger@<hashCode>"}
+#   receiveBigInteger: returnValue {type: java.math.BigInteger, value: "java.math.BigInteger", hashCode: "db9f54d"},
+#                      another hashCode in every run

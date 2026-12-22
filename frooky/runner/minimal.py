@@ -7,8 +7,8 @@ from .event_lines import parse_event, serialize_event, split_events
 _KEPT_FIELDS = ("javaClass", "objcClass", "swiftType", "module", "method", "symbol", "offset", "argsIn", "argsOut", "returnValue", "exception", "stackTrace")
 
 
-def _without_type(decoded: dict) -> dict:
-    return {key: value for key, value in decoded.items() if key != "type"}
+def _minimal_value(decoded: dict) -> dict:
+    return {key: value for key, value in decoded.items() if key not in ("type", "hashCode")}
 
 
 def minimal_event(event: dict) -> dict:
@@ -19,9 +19,9 @@ def minimal_event(event: dict) -> dict:
     # Only the declared types are removed: a nested `type` can be a key of the app's own data.
     for key in ("argsIn", "argsOut"):
         if key in minimal:
-            minimal[key] = [_without_type(arg) for arg in minimal[key]]
+            minimal[key] = [_minimal_value(arg) for arg in minimal[key]]
     if "returnValue" in minimal:
-        minimal["returnValue"] = _without_type(minimal["returnValue"])
+        minimal["returnValue"] = _minimal_value(minimal["returnValue"])
     return minimal
 
 
