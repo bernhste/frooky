@@ -1,7 +1,9 @@
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
-import { LoadedHookEntry } from "./configDiff";
-import { countRecordedCall, Hook, HookKind } from "./hook";
-import { HookLookup, HookRegistry } from "./hookRegistry";
+import type { LoadedHookEntry } from "./configDiff";
+import type { Hook, HookKind } from "./hook";
+import { countRecordedCall } from "./hook";
+import type { HookLookup } from "./hookRegistry";
+import { HookRegistry } from "./hookRegistry";
 
 function fakeHook(): Hook {
   return { hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS };

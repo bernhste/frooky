@@ -1,5 +1,5 @@
-import { Direction } from "../decoders/decodable";
-import {
+import type { Direction } from "../decoders/decodable";
+import type {
   ArgFilter,
   BaseDecoderSettings,
   ConstantValues,

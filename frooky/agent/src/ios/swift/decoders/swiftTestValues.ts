@@ -1,10 +1,11 @@
-import Swift, { CallResult, isSwiftObject, SwiftObject, SwiftValue } from "frida-swift-bridge";
+import type { CallResult, SwiftValue } from "frida-swift-bridge";
+import Swift, { isSwiftObject } from "frida-swift-bridge";
+import type { Metadata } from "frida-swift-bridge/abi";
 import {
   asSwiftObject,
   ClassInstance,
   enumerateTupleElements,
   getUnlabelledTupleTypeMetadata,
-  Metadata,
   MetadataKind,
   metadataFor,
   metadataOf,
@@ -12,7 +13,7 @@ import {
   ValueInstance,
 } from "frida-swift-bridge/abi";
 import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
-import { DecoderSettings } from "../../../shared/frookySettings";
+import type { DecoderSettings } from "../../../shared/frookySettings";
 import { canCompileCModule } from "../../../shared/testSupport";
 import { findTypeMethods } from "../swiftMethodSymbols";
 import { instanceFromJSNoJit } from "./swiftBridging";
@@ -46,7 +47,7 @@ export const tupleMetadata = (...elementTypeNames: string[]): Metadata => getUnl
 // What Swift.Interceptor passes a hook for the value at `address`: decodeBorrowedValue() of frida-swift-bridge's
 // runtime/interceptor.ts, which it doesn't export. Its embedsManagedReference() check is left out: a value type that
 // isn't POD holds a reference unless it only has weak or unowned fields, which no value of these tests has.
-export function asInterceptorValue(metadata: Metadata, address: NativePointer): unknown {
+function asInterceptorValue(metadata: Metadata, address: NativePointer): unknown {
   if (metadata.kind === MetadataKind.Tuple) {
     return [...enumerateTupleElements(metadata)].map((element) => asInterceptorValue(element.type, address.add(element.offset)));
   }
@@ -137,7 +138,7 @@ export function withAppValue<T>(functionName: string, use: (hookValue: unknown) 
   if (!canCompileCModule) return withAppValueNoJit(functionName, use);
   const result = Swift.struct(DECODER_VALUES)!.$call(functionName) as CallResult;
   if (!isSwiftObject(result)) throw new Error(`${DECODER_VALUES}.${functionName}() returned no Swift object`);
-  const object = result as SwiftObject;
+  const object = result;
   try {
     const address = object.$kind === "object" ? Memory.alloc(Process.pointerSize).writePointer(object.$handle) : object.$handle;
     return use(asInterceptorValue(metadataOf(object.$type), address));

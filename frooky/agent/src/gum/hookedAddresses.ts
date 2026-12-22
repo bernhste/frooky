@@ -1,4 +1,4 @@
-import { HookKind } from "../shared/hook/hook";
+import type { HookKind } from "../shared/hook/hook";
 import { logger } from "../shared/logger";
 
 type HookedAddress = { kind: HookKind; hook: object; target: string };

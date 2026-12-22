@@ -1,13 +1,14 @@
 import Java from "frida-java-bridge";
-import { AgentContext } from "../../shared/hook/agentContext";
+import type { AgentContext } from "../../shared/hook/agentContext";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
-import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
-import { isWaiting, Resolution } from "../../shared/hook/hookManager";
-import { PlatformStackTrace } from "../../shared/platformStackTrace";
+import type { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
+import type { Resolution } from "../../shared/hook/hookManager";
+import { isWaiting } from "../../shared/hook/hookManager";
+import type { PlatformStackTrace } from "../../shared/platformStackTrace";
 import { HANG_TIMEOUT_MS } from "../../shared/testSupport";
 import { sleepMilliseconds } from "../../shared/utils";
 import { registerTestClass } from "../decoders/utils/registerTestClass";
-import { JavaHook } from "./javaHook";
+import type { JavaHook } from "./javaHook";
 import { createTestHookManager } from "./testHookManager";
 
 const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
@@ -272,5 +273,3 @@ describe("JavaClassResolver", () => {
     }
   });
 });
-
-export {};

@@ -1,32 +1,36 @@
-import { AgentContext } from "../../../shared/hook/agentContext";
-import { FunctionHook, FunctionListeners } from "../../../gum/functionListeners";
+import type { AgentContext } from "../../../shared/hook/agentContext";
+import type { FunctionHook } from "../../../gum/functionListeners";
+import { FunctionListeners } from "../../../gum/functionListeners";
 import { HookedCodeIndex, INTERCEPTOR_PATCH_BYTES } from "../../../gum/hookedCodeIndex";
 import { NativeCallerFilter } from "../../../gum/nativeCallerFilter";
 import { detectUnsafeContext } from "../../../gum/unsafeContext";
-import { Decoder } from "../../../shared/decoders/baseDecoder";
-import { Decodable, Param } from "../../../shared/decoders/decodable";
-import { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { Decoder } from "../../../shared/decoders/baseDecoder";
+import type { Decodable, Param } from "../../../shared/decoders/decodable";
+import type { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
-import { SwiftHookDeclaration, SwiftParamDeclaration } from "../../../shared/hook/hookDeclaration";
-import { HookManager, LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
+import type { SwiftHookDeclaration, SwiftParamDeclaration } from "../../../shared/hook/hookDeclaration";
+import type { LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
+import { HookManager } from "../../../shared/hook/hookManager";
 import { setTimeoutOnJsThread } from "../../../shared/jsThread";
 import { logger } from "../../../shared/logger";
-import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
+import type { HookStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
+import { EMPTY_STACK_TRACE, needsStackTrace } from "../../../shared/platformStackTrace";
 import { addressHashCode, fromSource, plural } from "../../../shared/utils";
 import { lookUpTypes } from "../../typeLookup";
 import { isSwiftBridgeObject } from "../decoders/swiftBridging";
 import { SwiftDecoderResolver } from "../decoders/swiftDecoderResolver";
-import { SwiftHookValue } from "../decoders/swiftDecoders";
+import type { SwiftHookValue } from "../decoders/swiftDecoders";
 import { unwrapInterceptorValue } from "../swiftBridgeWorkarounds";
+import type { SwiftGenericShape } from "../swiftGenerics";
 import {
   buildGenericSpecialization,
   mentionsGenericSwiftParam,
   readRuntimeTypeArguments,
   resolveSwiftGenericShape,
   substituteGenericSwiftParams,
-  SwiftGenericShape,
 } from "../swiftGenerics";
+import type { SwiftMethodSignature } from "../swiftMethodDeclaration";
 import {
   isInout,
   isMangledSwiftSymbol,
@@ -34,9 +38,9 @@ import {
   matchesSwiftMethodName,
   parseSwiftMethodSignature,
   returnsVoid,
-  SwiftMethodSignature,
   withoutInout,
 } from "../swiftMethodDeclaration";
+import type { SwiftMethodDetails } from "../swiftMethodSymbols";
 import {
   clearSymbolCaches,
   findMethodBySymbol,
@@ -45,11 +49,12 @@ import {
   mangledNameAt,
   releaseSymbolCaches,
   retainSymbolCaches,
-  SwiftMethodDetails,
 } from "../swiftMethodSymbols";
-import { findSwiftTypes, TypeEntry } from "../swiftRuntimeTypes";
+import type { TypeEntry } from "../swiftRuntimeTypes";
+import { findSwiftTypes } from "../swiftRuntimeTypes";
 import { matchesSwiftType } from "../swiftTypeNames";
-import { attachSwiftHook, describeSwiftHook, SwiftHook, UNOBSERVABLE_RESULT } from "./swiftHook";
+import type { SwiftHook } from "./swiftHook";
+import { attachSwiftHook, describeSwiftHook, UNOBSERVABLE_RESULT } from "./swiftHook";
 import { SwiftHookEvent } from "./swiftHookEvent";
 import { warnSetNotSupported } from "../../../shared/hook/setValue";
 
@@ -429,7 +434,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     }
   }
 
-  crashHookLookup(): HookedCodeIndex<SwiftHook> {
+  override crashHookLookup(): HookedCodeIndex<SwiftHook> {
     return this.hookIndex;
   }
 

@@ -1,10 +1,12 @@
 import { Decoder } from "../../shared/decoders/baseDecoder";
-import { Decodable } from "../../shared/decoders/decodable";
-import { DecodedValue } from "../../shared/decoders/decodedValue";
-import { DecoderSettings } from "../../shared/frookySettings";
+import type { Decodable } from "../../shared/decoders/decodable";
+import type { DecodedValue } from "../../shared/decoders/decodedValue";
+import type { DecoderSettings } from "../../shared/frookySettings";
 import { formatBytes } from "../../shared/bytes";
-import { countArg, DECODER_ARG_ROLES, DecoderArgRole, DecoderArgValues, logDecodeFailure } from "../../shared/decoders/decoderArgs";
-import { FridaFundamentalType, FridaReferenceType, FUNDAMENTAL_TYPE_SIZES } from "./nativeFridaType";
+import type { DecoderArgRole, DecoderArgValues } from "../../shared/decoders/decoderArgs";
+import { countArg, DECODER_ARG_ROLES, logDecodeFailure } from "../../shared/decoders/decoderArgs";
+import type { FridaFundamentalType, FridaReferenceType } from "./nativeFridaType";
+import { FUNDAMENTAL_TYPE_SIZES } from "./nativeFridaType";
 import { decodeNativeString } from "./nativeStringDecoder";
 
 type ReferenceDecoder = (input: NativePointer, setting: DecoderSettings, length?: number) => any;
@@ -46,11 +48,11 @@ const BUFFER_POINTEES = new Set<FridaFundamentalType>(["void", "char", "uchar", 
 
 export class NativeReferenceDecoder extends Decoder<NativePointer> {
   readonly decoderName: string = "NativeReferenceDecoder";
-  readonly sliceRoles: readonly DecoderArgRole[] = DECODER_ARG_ROLES;
-  readonly description: string =
+  override readonly sliceRoles: readonly DecoderArgRole[] = DECODER_ARG_ROLES;
+  override readonly description: string =
     "Decodes a native pointer by reading what it points to as its declared type, e.g. `char *` as a string, `int *` as an int, `char **` by following both pointers, or an array with a `slice`.";
 
-  readonly isTerminatedText: boolean;
+  override readonly isTerminatedText: boolean;
 
   protected fridaReference: FridaReferenceType;
 
@@ -116,11 +118,12 @@ export class NativeReferenceDecoder extends Decoder<NativePointer> {
 }
 
 export class NativeNullTerminatedArrayDecoder extends NativeReferenceDecoder {
-  readonly decoderName = "NativeNullTerminatedArrayDecoder";
-  readonly sliceRoles: readonly DecoderArgRole[] = ["offset"];
-  readonly description = "Decodes a pointer to pointers, e.g. `char **`, as an array that ends at a NULL pointer, like the `argv` of execve.";
+  override readonly decoderName = "NativeNullTerminatedArrayDecoder";
+  override readonly sliceRoles: readonly DecoderArgRole[] = ["offset"];
+  override readonly description =
+    "Decodes a pointer to pointers, e.g. `char **`, as an array that ends at a NULL pointer, like the `argv` of execve.";
 
-  protected decodeStart(start: NativePointer): unknown {
+  protected override decodeStart(start: NativePointer): unknown {
     const { depth } = this.fridaReference;
     return depth < 2 ? this.decodePointer(start, depth) : this.decodeElements(start);
   }

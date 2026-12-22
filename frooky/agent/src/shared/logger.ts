@@ -70,5 +70,3 @@ export const logger = {
   warn: (msg: string) => emit("warn", msg),
   error: (msg: string) => emit("error", msg),
 };
-
-export type Logger = typeof logger;

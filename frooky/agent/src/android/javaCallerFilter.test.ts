@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { CallerFilter } from "../shared/frookySettings";
+import type { CallerFilter } from "../shared/frookySettings";
 import { compileCallerFilter } from "../shared/hook/callerFilter";
 import { readJavaStack } from "./androidStackTrace";
 import { forgetMethods, hasMatchingCaller, nameOfFrame } from "./javaCallerFilter";

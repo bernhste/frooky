@@ -161,7 +161,7 @@ function loadHookFile(file, validate) {
     const ext = path.extname(file).toLowerCase();
     frookyConfig = ext === ".yaml" || ext === ".yml" ? loadYaml(content) : JSON.parse(content);
   } catch (error) {
-    throw new Error(`Cannot read hook file ${file}: ${error.message}`);
+    throw new Error(`Cannot read hook file ${file}: ${error.message}`, { cause: error });
   }
   if (!validate(frookyConfig)) {
     const problems = validate.errors.map((e) => {
@@ -173,7 +173,7 @@ function loadHookFile(file, validate) {
   try {
     return resolveEnums(frookyConfig);
   } catch (error) {
-    throw new Error(`Invalid hook file ${file}: ${error.message}`);
+    throw new Error(`Invalid hook file ${file}: ${error.message}`, { cause: error });
   }
 }
 
@@ -322,8 +322,8 @@ function runWatch(config) {
       stopped = true;
       if (config.verbose) console.log("Stop watching for file changes.");
       fridaProcess.kill();
-      watcherHooks.close();
-      watcherSource.close();
+      void watcherHooks.close();
+      void watcherSource.close();
     };
 
     process.on("SIGINT", () => {
@@ -378,4 +378,4 @@ async function main() {
   }
 }
 
-main();
+await main();

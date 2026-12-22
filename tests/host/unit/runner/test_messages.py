@@ -91,13 +91,13 @@ class TestCreateMessageHandler:
 
         feed.events.assert_called_once_with(lines)
 
-    def test_output_has_every_event_when_the_feed_skips_printing_some(self, tmp_path):
+    def test_output_has_every_event_when_the_feed_skips_printing_some(self, tmp_path, monkeypatch):
         output = OutputWriter(tmp_path / "out.json")
         feed = Feed(Console(file=io.StringIO(), width=120))
         feed.EVENT_BACKLOG = 2
         release = threading.Event()
         print_batch = feed._print_batch
-        feed._print_batch = lambda events: (release.wait(5), print_batch(events))
+        monkeypatch.setattr(feed, "_print_batch", lambda events: (release.wait(5), print_batch(events)))
         on_message = create_message_handler(output, feed, print_events=lambda: True)
         feed.start()
         try:

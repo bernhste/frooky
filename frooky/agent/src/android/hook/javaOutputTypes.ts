@@ -1,4 +1,4 @@
-import { DecodedValue } from "../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../shared/decoders/decodedValue";
 import { toJavaTypeName } from "../../shared/inputParsing/inputJavaNames";
 import { addEntry } from "../../shared/utils";
 

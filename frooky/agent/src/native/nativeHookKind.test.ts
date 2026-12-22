@@ -1,9 +1,9 @@
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
-import { InputFrookyConfig } from "../shared/frookyConfig";
-import { FrookySettings } from "../shared/frookySettings";
+import type { InputFrookyConfig } from "../shared/frookyConfig";
+import type { FrookySettings } from "../shared/frookySettings";
 import { normalizeKindHooks } from "../shared/hook/hookKind";
 import { logger } from "../shared/logger";
-import { PlatformStackTrace } from "../shared/platformStackTrace";
+import type { PlatformStackTrace } from "../shared/platformStackTrace";
 import { nativeHookKind } from "./nativeHookKind";
 
 const fakeStackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };

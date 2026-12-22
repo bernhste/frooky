@@ -1,8 +1,9 @@
 import ObjC from "frida-objc-bridge";
-import Swift, { SwiftError, SwiftInvocationContext } from "frida-swift-bridge";
-import { Param } from "../../../shared/decoders/decodable";
-import { Hook, MethodType } from "../../../shared/hook/hook";
-import { SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
+import type { SwiftInvocationContext } from "frida-swift-bridge";
+import Swift, { SwiftError } from "frida-swift-bridge";
+import type { Param } from "../../../shared/decoders/decodable";
+import type { Hook, MethodType } from "../../../shared/hook/hook";
+import type { SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
 import {
   attachAsyncWithoutNewCode,
   attachToDispatchThunk,
@@ -11,7 +12,7 @@ import {
   attachWithoutDroppedCalls,
   isUnresolvedImportedCType,
 } from "../swiftBridgeWorkarounds";
-import { SwiftMethodSignature } from "../swiftMethodDeclaration";
+import type { SwiftMethodSignature } from "../swiftMethodDeclaration";
 import { seedFrozenSdkTypes } from "../swiftRuntimeTypes";
 
 export interface SwiftHook extends Hook {

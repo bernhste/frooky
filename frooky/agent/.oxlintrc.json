@@ -1,0 +1,88 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import"],
+  "categories": {
+    "correctness": "error"
+  },
+  "options": {
+    "typeAware": true,
+    "reportUnusedDisableDirectives": "error"
+  },
+  "ignorePatterns": [
+    "dist/",
+    "src/build/",
+    "src/android/androidKnownFunctions.ts",
+    "src/ios/iosKnownFunctions.ts",
+    "src/ios/swift/frozenSwiftTypes.ts",
+    "src/ios/swift/importedCTypes.ts"
+  ],
+  "rules": {
+    "import/no-cycle": "error",
+    // no-cycle only leaves out the imports that are marked as types.
+    "typescript/consistent-type-imports": "error",
+    "eqeqeq": ["error", "always", { "null": "ignore" }],
+    "preserve-caught-error": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/switch-exhaustiveness-check": ["error", { "considerDefaultExhaustiveForUnions": true }],
+    "no-unused-vars": [
+      "error",
+      { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_", "caughtErrorsIgnorePattern": "^_", "ignoreRestSiblings": true }
+    ],
+    // Frida binds `this` of a callback to the call or the Java object, so the callback reaches its owner by a name.
+    "typescript/no-this-alias": ["error", { "allowedNames": ["agent", "hookManager"] }],
+
+    // Messages contain caught errors and pointers, and values of Frida's bridges have a toString() of their own.
+    "typescript/restrict-template-expressions": "off",
+    "typescript/no-base-to-string": "off",
+    // `void value;` reads a lazy property or marks a value as used.
+    "typescript/no-meaningless-void-operator": "off",
+    // A spread in a literal groups the entries of a table by line.
+    "unicorn/no-useless-spread": "off",
+    "unicorn/no-new-array": "off"
+  },
+  "overrides": [
+    {
+      "files": ["**/*.test.ts", "**/*[tT]estSupport.ts"],
+      "rules": {
+        // `it.skip` and mocks are passed on as values.
+        "typescript/unbound-method": "off"
+      }
+    },
+    {
+      // The resolver creates the decoders, and a decoder of nested values asks the resolver for theirs.
+      "files": ["src/android/decoders/**"],
+      "rules": {
+        "import/no-cycle": "off"
+      }
+    },
+    {
+      "files": ["src/shared/**", "src/gum/**", "src/native/**", "src/FrookyAgent.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/android/**", "**/ios/**"],
+                "message": "Shared code is part of both agents: it imports nothing from src/android or src/ios."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/android/**"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["**/ios/**"], "message": "The Android agent is built without src/ios." }] }]
+      }
+    },
+    {
+      "files": ["src/ios/**"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["**/android/**"], "message": "The iOS agent is built without src/android." }] }]
+      }
+    }
+  ]
+}

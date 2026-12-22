@@ -31,5 +31,3 @@ describe("describeHooked()", () => {
     expect(describeHooked({ hookedMethods: 1, hookedFunctions: 0, waiting: 2, notFound: 1 })).toBe("hooked 1 method, 2 waiting, 1 not found");
   });
 });
-
-export {};

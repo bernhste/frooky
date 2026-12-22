@@ -107,5 +107,3 @@ describe("SwiftDecoderResolver", () => {
     expect(() => decoderFor("Swift.String", { decoder: "getters" as any })).toThrow();
   });
 });
-
-export {};

@@ -3,9 +3,10 @@ from __future__ import annotations
 import json
 import os
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any
 
 import yaml
 
@@ -15,7 +16,7 @@ from .config import load_hook_config
 _FileStat = tuple[int, int, int]
 
 
-def _stat(path: Path) -> Optional[_FileStat]:
+def _stat(path: Path) -> _FileStat | None:
     try:
         st = os.stat(path)
     except OSError:
@@ -34,7 +35,7 @@ def print_reload_error(path: Path, error: Exception) -> None:
 @dataclass
 class _WatchedFile:
     path: Path
-    stat: Optional[_FileStat]
+    stat: _FileStat | None
     config: Any
 
 

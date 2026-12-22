@@ -1,12 +1,12 @@
 import ObjC from "frida-objc-bridge";
-import { AgentContext } from "../../shared/hook/agentContext";
+import type { AgentContext } from "../../shared/hook/agentContext";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
 import { isWaiting } from "../../shared/hook/hookManager";
-import { PlatformStackTrace } from "../../shared/platformStackTrace";
+import type { PlatformStackTrace } from "../../shared/platformStackTrace";
 import { untilHooked } from "../../shared/testSupport";
-import { ObjcHook } from "./hook/objcHook";
-import { ObjcHookEvent } from "./hook/objcHookEvent";
-import { ObjcHookManager, ObjcHookMechanism } from "./hook/objcHookManager";
+import type { ObjcHookEvent } from "./hook/objcHookEvent";
+import type { ObjcHookMechanism } from "./hook/objcHookManager";
+import { ObjcHookManager } from "./hook/objcHookManager";
 import { swizzleCallTypes } from "./hook/objcSwizzle";
 import { parseObjcMethodEncoding } from "./objcTypeEncoding";
 
@@ -81,7 +81,7 @@ const CASES: Case[] = [
   {
     name: "returned integers",
     encoding: "{_NSRange=QQ}@:",
-    returns: RANGE as Types,
+    returns: RANGE,
     args: [],
     values: [],
     decoded: [],
@@ -91,7 +91,7 @@ const CASES: Case[] = [
   {
     name: "returned doubles",
     encoding: "{CGRect={CGPoint=dd}{CGSize=dd}}@:q",
-    returns: RECT as Types,
+    returns: RECT,
     args: [P],
     values: [ptr(1)],
     decoded: ["1"],
@@ -101,7 +101,7 @@ const CASES: Case[] = [
   {
     name: "returned floats",
     encoding: "{?=ff}@:",
-    returns: struct("float", "float") as Types,
+    returns: struct("float", "float"),
     args: [],
     values: [],
     decoded: [],
@@ -111,7 +111,7 @@ const CASES: Case[] = [
   {
     name: "a large struct returned in memory",
     encoding: "{Big=qqi}@:",
-    returns: struct(P, P, "int32") as Types,
+    returns: struct(P, P, "int32"),
     args: [],
     values: [],
     decoded: [],
@@ -151,7 +151,7 @@ async function call(test: Case, index: number, mechanism: ObjcHookMechanism): Pr
   const [resolution] = await manager.resolveHooks([declaration]);
   const hooks = await resolution;
   if (!hooks || isWaiting(hooks)) throw new Error("no hook");
-  expect(manager.registerHooks(hooks as ObjcHook[])).toBe(1);
+  expect(manager.registerHooks(hooks)).toBe(1);
   const instance = TestClass.alloc().init();
   let result: unknown;
   try {
@@ -161,7 +161,7 @@ async function call(test: Case, index: number, mechanism: ObjcHookMechanism): Pr
       () => events.length > 0,
     );
   } finally {
-    manager.unregisterHooks(hooks as ObjcHook[]);
+    manager.unregisterHooks(hooks);
     instance.release();
   }
   return { event: events[0], got, result };

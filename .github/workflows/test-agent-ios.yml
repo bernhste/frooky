@@ -111,7 +111,7 @@ jobs:
         working-directory: frooky/agent
         run: >-
           bash ../../.github/scripts/ios/debug-attach-crash.sh value_passing.frooky.target.app
-          npx frida-test -D local -p {pid} -t 60 ./src/shared
+          npx frida-test -D local -p '{pid}' -t 60 ./src/shared
           || true
 
       - name: Summarize test results

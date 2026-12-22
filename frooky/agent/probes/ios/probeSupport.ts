@@ -1,5 +1,6 @@
 import Swift from "frida-swift-bridge";
-import { ContextDescriptor, descriptorOf } from "frida-swift-bridge/abi";
+import type { ContextDescriptor } from "frida-swift-bridge/abi";
+import { descriptorOf } from "frida-swift-bridge/abi";
 
 // Shared helpers for the Swift ABI probe catalog and special cases.
 

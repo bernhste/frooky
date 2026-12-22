@@ -2,12 +2,15 @@ import { FrookyAgent } from "./FrookyAgent";
 import { hookedAddresses } from "./gum/hookedAddresses";
 import { detectUnsafeContext } from "./gum/unsafeContext";
 import { nativeHookKind } from "./native/nativeHookKind";
-import { countFilteredCall, Hook } from "./shared/hook/hook";
-import { HookProgress } from "./shared/hook/hookDescriptions";
-import { HookManager, LaterHooks } from "./shared/hook/hookManager";
-import { LookupHandlers, watchLookup } from "./shared/hook/watchLookup";
-import { ImmediateReadiness, Readiness } from "./shared/platform";
-import { PlatformStackTrace } from "./shared/platformStackTrace";
+import type { Hook } from "./shared/hook/hook";
+import { countFilteredCall } from "./shared/hook/hook";
+import type { HookProgress } from "./shared/hook/hookDescriptions";
+import type { HookManager, LaterHooks } from "./shared/hook/hookManager";
+import type { LookupHandlers } from "./shared/hook/watchLookup";
+import { watchLookup } from "./shared/hook/watchLookup";
+import type { Readiness } from "./shared/platform";
+import { ImmediateReadiness } from "./shared/platform";
+import type { PlatformStackTrace } from "./shared/platformStackTrace";
 import { LIBC, waitUntil, within } from "./shared/testSupport";
 import {
   TestEvent,

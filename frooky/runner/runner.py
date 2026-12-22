@@ -6,7 +6,6 @@ import time
 from contextlib import contextmanager, suppress
 from importlib.resources import files
 from pathlib import Path
-from typing import Optional
 
 import frida
 from rich.text import Text
@@ -54,14 +53,14 @@ def _default_sigint_handler():
 class FrookyRunner:
     def __init__(self, options: RunnerOptions):
         self.options = options
-        self.session: Optional[frida.Session] = None
-        self.script: Optional[frida.Script] = None
+        self.session: frida.Session | None = None
+        self.script: frida.Script | None = None
         self.user_scripts: list[frida.Script] = []
-        self.device: Optional[frida.Device] = None
-        self.platform: Optional[str] = None
-        self.spawned_pid: Optional[int] = None
+        self.device: frida.Device | None = None
+        self.platform: str | None = None
+        self.spawned_pid: int | None = None
         self._spawned_resumed = False
-        self.device_frida_version: Optional[str] = None
+        self.device_frida_version: str | None = None
         self.output = OutputWriter(
             options.output_path,
             minimal=options.minimal,
@@ -208,7 +207,7 @@ class FrookyRunner:
             self.feed.log("info", f"Change detected in {path.name}, updating hooks...")
             self._update_frooky_config(path, hook_config)
 
-    def _reload_hook_files(self, watcher: Optional[HookFileWatcher]) -> None:
+    def _reload_hook_files(self, watcher: HookFileWatcher | None) -> None:
         self.feed.log("info", "Reloading hook files and retrying hooks that were not found...")
         if watcher:
             watcher.poll()
@@ -318,7 +317,7 @@ class FrookyRunner:
             device.resume(self.spawned_pid)
             self._spawned_resumed = True
 
-    def _handle_requests(self, watcher: Optional[HookFileWatcher]) -> None:
+    def _handle_requests(self, watcher: HookFileWatcher | None) -> None:
         while not self._stop_event.is_set():
             time.sleep(0.5)
             # The session may be gone after the sleep, and the RPC calls below need the agent.

@@ -1,7 +1,7 @@
-import { AgentContext } from "../../../shared/hook/agentContext";
+import type { AgentContext } from "../../../shared/hook/agentContext";
 import { logger } from "../../../shared/logger";
 import { canCompileCModule, untilHooked } from "../../../shared/testSupport";
-import { SwiftHookEvent } from "./swiftHookEvent";
+import type { SwiftHookEvent } from "./swiftHookEvent";
 import { SwiftHookManager } from "./swiftHookManager";
 import {
   CATALOG,

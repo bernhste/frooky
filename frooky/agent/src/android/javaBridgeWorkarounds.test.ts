@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { CallCounts } from "../shared/hook/retiredCalls";
+import type { CallCounts } from "../shared/hook/retiredCalls";
 import { getApi, getArtMethodSpec } from "frida-java-bridge/lib/android.js";
 import { registerTestClass } from "./decoders/utils/registerTestClass";
 import { countCalls, RetiredReplacements } from "./hook/retiredReplacements";
@@ -132,8 +132,6 @@ describe("repairAccessFlags()", () => {
     expect(accessFlagsOf(bitCountArtMethod)).toBe(flagsBefore);
   });
 });
-
-export {};
 
 // 0: no GC seen, 1: a GC is held while it works, 2: it went on
 const gcState = Memory.alloc(4);

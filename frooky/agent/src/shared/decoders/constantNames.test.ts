@@ -1,4 +1,5 @@
-import { ConstantSet, decodeBitmask, decodeConstant } from "./constantNames";
+import type { ConstantSet } from "./constantNames";
+import { decodeBitmask, decodeConstant } from "./constantNames";
 
 describe("constantNames", () => {
   describe("decodeConstant()", () => {

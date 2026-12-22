@@ -19,10 +19,10 @@ def _error(status: int, error: str, message: str) -> tuple[int, dict[str, Any]]:
 
 
 class _BridgeHandler(BaseHTTPRequestHandler):
-    server: WdaBridge
+    server: WdaBridge  # pyright: ignore[reportIncompatibleVariableOverride]
     protocol_version = "HTTP/1.1"
 
-    def log_message(self, *_args: object) -> None:
+    def log_message(self, format: str, *args: object) -> None:
         pass
 
     def _handle(self) -> None:

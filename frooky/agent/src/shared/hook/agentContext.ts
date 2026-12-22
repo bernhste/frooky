@@ -1,5 +1,5 @@
-import { HookEvent } from "../event/hookEvent";
-import { Hook, HookKind } from "./hook";
+import type { HookEvent } from "../event/hookEvent";
+import type { Hook, HookKind } from "./hook";
 
 // What a hook manager needs of the agent.
 export interface AgentContext {

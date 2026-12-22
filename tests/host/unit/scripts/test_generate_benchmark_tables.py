@@ -8,16 +8,16 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 
-import benchmark_hooks  # noqa: E402
-import benchmark_install  # noqa: E402
-import benchmark_load  # noqa: E402
-import benchmark_startup  # noqa: E402
-import generate_benchmark_tables  # noqa: E402
-import stress_startup  # noqa: E402
-from _performance_charts import CHARTS, WIDTH, Chart, bars, draw_chart, read_totals  # noqa: E402
-from _performance_rows import END_TO_END, INSTALLATION  # noqa: E402
-from _performance_sentences import Sentence, differences, rounded, sentences, span  # noqa: E402
-from generate_benchmark_tables import (  # noqa: E402
+import benchmark_hooks
+import benchmark_install
+import benchmark_load
+import benchmark_startup
+import generate_benchmark_tables
+import stress_startup
+from _performance_charts import CHARTS, WIDTH, Chart, bars, draw_chart, read_totals
+from _performance_rows import END_TO_END, INSTALLATION
+from _performance_sentences import Sentence, differences, rounded, sentences, span
+from generate_benchmark_tables import (
     BENCHMARKS,
     CountTable,
     Device,
@@ -210,7 +210,7 @@ def test_a_long_bar_leaves_the_numbers_in_their_columns(before):
 
 def test_the_page_has_every_sentence_with_numbers():
     text = read_pages()
-    data, devices = read_results([])
+    data, _ = read_results([])
     versions = page_sentences({"hooks": {"x": {}}} | {kind: {} for kind in ("host", "load", "install", "startup", "stress", "stress-startup")}, {"x": Device("x", False, {})}, {"x"})
     assert versions[:2] and "frooky at commit" in versions[1].text
     for sentence in versions[:2] + sentences(data, set(), set(), set()):

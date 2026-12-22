@@ -1,4 +1,4 @@
-import { SwiftValueObject } from "frida-swift-bridge";
+import type { TypeExpr } from "frida-swift-bridge/abi";
 import {
   asSwiftObject,
   buildGenericMetadata,
@@ -18,7 +18,6 @@ import {
   readValue,
   resolveType,
   shouldPassIndirectly,
-  TypeExpr,
   typeName,
   ValueInstance,
 } from "frida-swift-bridge/abi";
@@ -28,7 +27,8 @@ import { plainReaderOf, SwiftArray, SwiftData, SwiftHashTable } from "./decoders
 import { isPreparedByGumGraft } from "../appImports";
 import type { SwiftAttachCallbacks } from "./hook/swiftHook";
 import { IMPORTED_C_TYPES } from "./importedCTypes";
-import { isInout, returnsVoid, SwiftMethodSignature, unwrapOptionalTypeDeclaration, withoutInout } from "./swiftMethodDeclaration";
+import type { SwiftMethodSignature } from "./swiftMethodDeclaration";
+import { isInout, returnsVoid, unwrapOptionalTypeDeclaration, withoutInout } from "./swiftMethodDeclaration";
 import { mangledNameAt } from "./swiftMethodSymbols";
 
 // Numbered workarounds for bugs of frida-swift-bridge 4.0.0-preview.1; remove each section once fixed upstream.
@@ -93,7 +93,7 @@ export function unwrapInterceptorValue(raw: unknown, declaredType: string): unkn
   if (raw instanceof SwiftData || raw instanceof SwiftArray || raw instanceof SwiftHashTable) return raw;
   if (isSwiftBridgeObject(raw) && raw.$kind === "value" && raw.$type.name.startsWith("Swift.Optional<")) {
     const inner = unwrapOptionalTypeDeclaration(declaredType) ?? unwrapOptionalTypeDeclaration(raw.$type.name) ?? "";
-    return unwrapInterceptorValue(unwrapOptionalAt(metadataOf((raw as SwiftValueObject).$type), raw.$handle), inner);
+    return unwrapInterceptorValue(unwrapOptionalAt(metadataOf(raw.$type), raw.$handle), inner);
   }
   const innerType = unwrapOptionalTypeDeclaration(declaredType);
   if (innerType === undefined) return raw;
@@ -309,7 +309,7 @@ function readImportedCFromRegs(
       return cKind === "float" ? buf.readFloat() : buf.readDouble();
     }
     if (next.fp >= 8) throw new Error("stack FP arguments are unsupported in __C fallback");
-    return ctx[(cKind === "float" ? S_REGISTERS : D_REGISTERS)[next.fp++]] as number;
+    return ctx[(cKind === "float" ? S_REGISTERS : D_REGISTERS)[next.fp++]];
   }
   if (next.gp >= 8) throw new Error("stack GP arguments are unsupported in __C fallback");
   const first = ctx[ARM64_X[next.gp++]] as NativePointer;
@@ -350,7 +350,7 @@ function readScalarsFromRegs(
   return decodeBorrowedMetadata(metadata, scratch);
 }
 export function isUnresolvedImportedCType(error: unknown): boolean {
-  return error instanceof Error && /^could not resolve type: __C\./.test(error.message) && Process.arch === "arm64";
+  return error instanceof Error && error.message.startsWith("could not resolve type: __C.") && Process.arch === "arm64";
 }
 
 export function attachWithImportedCFallback(
@@ -456,7 +456,7 @@ function withSymbolAt<T>(address: NativePointer, name: string, run: () => T): T 
     path: `${findModuleByAddress(target)?.path}!${name}`,
     enumerateExports: () => [{ type: "function", name, address: target }],
   } as unknown as Module;
-  process.findModuleByAddress = (other) => (target.equals(other as NativePointer) ? module : findModuleByAddress(other));
+  process.findModuleByAddress = (other) => (target.equals(other) ? module : findModuleByAddress(other));
   try {
     return run();
   } finally {

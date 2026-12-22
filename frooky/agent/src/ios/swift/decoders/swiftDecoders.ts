@@ -1,16 +1,17 @@
 import ObjC from "frida-objc-bridge";
-import Swift, { EnumType, StructType, SwiftValueObject } from "frida-swift-bridge";
+import Swift, { EnumType, StructType } from "frida-swift-bridge";
 import { asSwiftObject, ClassInstance, MetadataKind, metadataOf, resolveType } from "frida-swift-bridge/abi";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { decodeBitmask, decodeConstant } from "../../../shared/decoders/constantNames";
-import { Decodable } from "../../../shared/decoders/decodable";
-import { DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { Decodable } from "../../../shared/decoders/decodable";
+import type { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { childSettings, expansionLimit } from "../../../shared/decoders/recursiveDecoder";
-import { ByteFormat, DecoderSettings } from "../../../shared/frookySettings";
+import type { ByteFormat, DecoderSettings } from "../../../shared/frookySettings";
 import { addEntry, addressHashCode } from "../../../shared/utils";
 import { base64ReadLimit, bytesToString, decodeBase64Value, formatBytes, toHex, trimIncompleteUtf8Tail } from "../../../shared/bytes";
 import { decodeObject, isTaggedPointer, objectIdentity } from "../../objc/decoders/objcObjectDecoder";
-import { importedCKindOf, ImportedCKind, unwrapInterceptorValue, unwrapSwiftCharacter } from "../swiftBridgeWorkarounds";
+import type { ImportedCKind } from "../swiftBridgeWorkarounds";
+import { importedCKindOf, unwrapInterceptorValue, unwrapSwiftCharacter } from "../swiftBridgeWorkarounds";
 import { closingBracket, splitTopLevel, unwrapOptionalTypeDeclaration } from "../swiftMethodDeclaration";
 import { GENERIC_PARAMETER } from "../swiftTypeNames";
 import { bridgedObject, bridgedSnapshotFields, isSwiftBridgeObject } from "./swiftBridging";
@@ -75,7 +76,7 @@ export function stripOptionalLayers(typeName: string): string {
   }
 }
 
-export function isDynamicSwiftType(typeName: string): boolean {
+function isDynamicSwiftType(typeName: string): boolean {
   const base = stripOptionalLayers(typeName);
   return base === "Any" || base.startsWith("any ") || GENERIC_PARAMETER.test(base.split(".")[0]);
 }
@@ -104,6 +105,7 @@ export function utf8EncodeLimited(text: string, limit: number): [bytes: Uint8Arr
   return [new Uint8Array(out), truncated];
 }
 
+// oxlint-disable-next-line no-control-regex
 const NON_ASCII = /[^\x00-\x7f]/;
 
 export function truncateUtf8String(text: string, maxLength: number): string {
@@ -327,7 +329,7 @@ export function decodeSwiftValue(raw: unknown, declaredType: string, settings: D
     if (unwrapped.$kind === "object") {
       return unwrapped.$handle.isNull() ? null : unwrapped.$handle.toString();
     }
-    const valueObj = unwrapped as SwiftValueObject;
+    const valueObj = unwrapped;
     const plainValue = plainReaderOf(metadataOf(valueObj.$type))?.(valueObj.$handle);
     if (plainValue !== undefined) return decodeSwiftValue(plainValue, effectiveType, settings);
     const bridged = bridgedObject(valueObj, (object) => decodeObject(object, settings).value);
@@ -566,7 +568,7 @@ abstract class UnwrappedSwiftDecoder extends Decoder<SwiftHookValue> {
 
 export class SwiftStringDecoder extends UnwrappedSwiftDecoder {
   readonly decoderName = "SwiftStringDecoder";
-  readonly description = "Decodes a `Swift.String`, `Swift.Character` or runtime `Foundation.Data` as text, up to `maxLength` bytes.";
+  override readonly description = "Decodes a `Swift.String`, `Swift.Character` or runtime `Foundation.Data` as text, up to `maxLength` bytes.";
 
   protected decodeUnwrapped(value: unknown): unknown {
     const { maxLength } = this.settings;
@@ -582,7 +584,7 @@ export class SwiftStringDecoder extends UnwrappedSwiftDecoder {
 
 export class SwiftDataStringDecoder extends UnwrappedSwiftDecoder {
   readonly decoderName = "SwiftDataStringDecoder";
-  readonly description = "Decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text, up to `maxLength` bytes.";
+  override readonly description = "Decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text, up to `maxLength` bytes.";
 
   protected decodeUnwrapped(value: unknown): unknown {
     const data = dataOf(value);
@@ -592,7 +594,7 @@ export class SwiftDataStringDecoder extends UnwrappedSwiftDecoder {
 
 export class SwiftHexDecoder extends UnwrappedSwiftDecoder {
   readonly decoderName = "SwiftHexDecoder";
-  readonly description = "Decodes a `Foundation.Data`, `Swift.String` or number as hex, up to `maxLength` bytes.";
+  override readonly description = "Decodes a `Foundation.Data`, `Swift.String` or number as hex, up to `maxLength` bytes.";
 
   protected decodeUnwrapped(value: unknown): unknown {
     const byteResult = readDataOrStringBytes(value, this.baseType, this.settings.maxLength);
@@ -617,7 +619,8 @@ export class SwiftHexDecoder extends UnwrappedSwiftDecoder {
 
 export class SwiftBase64Decoder extends UnwrappedSwiftDecoder {
   readonly decoderName = "SwiftBase64Decoder";
-  readonly description = "Base64-decodes a `Swift.String` or `Foundation.Data`, as text if printable, otherwise as hex, up to `maxLength` bytes.";
+  override readonly description =
+    "Base64-decodes a `Swift.String` or `Foundation.Data`, as text if printable, otherwise as hex, up to `maxLength` bytes.";
 
   protected decodeUnwrapped(value: unknown): unknown {
     const { maxLength } = this.settings;
@@ -630,7 +633,7 @@ export class SwiftBase64Decoder extends UnwrappedSwiftDecoder {
 
 export class SwiftConstantsDecoder extends UnwrappedSwiftDecoder {
   readonly decoderName = "SwiftConstantsDecoder";
-  readonly description = "Decodes a Swift integer, an imported C enum or the `rawValue` of a struct as the name of its constant.";
+  override readonly description = "Decodes a Swift integer, an imported C enum or the `rawValue` of a struct as the name of its constant.";
 
   private readonly constants = this.requiredConstants("{ constant: { open: 1 } }");
 
@@ -642,7 +645,7 @@ export class SwiftConstantsDecoder extends UnwrappedSwiftDecoder {
 
 export class SwiftBitmaskDecoder extends UnwrappedSwiftDecoder {
   readonly decoderName = "SwiftBitmaskDecoder";
-  readonly description =
+  override readonly description =
     "Decodes a Swift integer, an imported C option set or the `rawValue` of an `OptionSet` as the names of the constants whose bits are set.";
 
   private readonly constantSet = { constants: this.requiredConstants("{ bitmask: { read: 1 } }") };
@@ -675,7 +678,7 @@ function instanceIdentity(unwrapped: unknown, baseType: string): Pick<DecodedVal
 
 export class SwiftHashCodeDecoder extends Decoder<SwiftHookValue> {
   readonly decoderName = "SwiftHashCodeDecoder";
-  readonly description =
+  override readonly description =
     "Decodes a class instance as its class, with a hash of its address as `hashCode`, the `hashCode` of the events about it. A struct or enum is decoded as without a decoder.";
 
   constructor(
@@ -693,7 +696,7 @@ export class SwiftHashCodeDecoder extends Decoder<SwiftHookValue> {
 
 export class SwiftValueDecoder extends Decoder<SwiftHookValue> {
   readonly decoderName = "SwiftValueDecoder";
-  readonly description =
+  override readonly description =
     "Decodes a Swift value: standard library primitives and 64-bit decimal strings, structs as field objects, tuples as arrays (or objects when all elements are labeled), enums by case name and payload, Optionals as null or unwrapped value, Arrays/Sets/Dictionaries up to `maxItems`, `Data` according to `byteFormat`, `Date` as ISO 8601, other Foundation types via Objective-C bridging (e.g. `URL` as absolute string), Objective-C objects by class, and Swift class instances as their address.";
 
   decode(value: SwiftHookValue): DecodedValue {

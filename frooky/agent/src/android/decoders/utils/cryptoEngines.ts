@@ -1,4 +1,5 @@
-import { JavaField, JavaMethod } from "../../jni";
+import type { JavaField } from "../../jni";
+import { JavaMethod } from "../../jni";
 import { stringOrNull } from "./javaReferences";
 import { useJavaClass } from "./javaValues";
 

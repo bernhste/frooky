@@ -1,4 +1,4 @@
-import { DecoderArgValue, DecoderSettings } from "../frookySettings";
+import type { DecoderArgValue, DecoderSettings } from "../frookySettings";
 import { logger } from "../logger";
 
 export type DecoderArgRole = "length" | "offset";
@@ -19,7 +19,7 @@ export function decoderArgsOf({ slice }: Pick<DecoderSettings, "slice">): Partia
 export type DecoderArgValues = Partial<Record<DecoderArgRole, unknown>>;
 
 // Signals a count the call itself doesn't give (e.g. read returning -1, or NULL for the length), logged at debug instead of warn.
-export class MissingCountError extends Error {}
+class MissingCountError extends Error {}
 
 // Accepts decimal strings for 64-bit integer values (see NativeValueDecoder).
 export function countArg(args: DecoderArgValues | undefined, role: DecoderArgRole): number | undefined {

@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 
-import benchmark_install  # noqa: E402
-from benchmark_install import STEPS, describe, measure_steps  # noqa: E402
+import benchmark_install
+from benchmark_install import STEPS, describe, measure_steps
 
 
 def measure(monkeypatch, failing: str = "") -> dict[str, dict]:
@@ -28,7 +28,7 @@ def measure(monkeypatch, failing: str = "") -> dict[str, dict]:
 
 def test_the_steps_of_each_kind_are_measured_in_every_round(monkeypatch):
     results = measure(monkeypatch)
-    assert results["native in steps"] == {"name": "native in steps", "hooks": 3, "stepsNs": dict.fromkeys(STEPS, [1e6, 3e6])}
+    assert results["native in steps"] == {"name": "native in steps", "hooks": 3, "stepsNs": {step: [1e6, 3e6] for step in STEPS}}
     assert results["java in steps"]["stepsNs"]["install"] == [2e6, 4e6]
     assert describe(results["native in steps"]).endswith("install 2 ms for 3 hooks")
 

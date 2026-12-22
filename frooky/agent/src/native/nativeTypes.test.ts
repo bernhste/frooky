@@ -1,8 +1,8 @@
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_FROOKY_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
-import { InputFrookyConfig } from "../shared/frookyConfig";
-import { NativeHookDeclaration } from "../shared/hook/hookDeclaration";
+import type { InputFrookyConfig } from "../shared/frookyConfig";
+import type { NativeHookDeclaration } from "../shared/hook/hookDeclaration";
 import { normalizeKindHooks } from "../shared/hook/hookKind";
-import { InputNativeHook } from "../shared/inputParsing/inputNativeHookCollection";
+import type { InputNativeHook } from "../shared/inputParsing/inputNativeHookCollection";
 import { logger } from "../shared/logger";
 import { NativeDecoderResolver } from "./decoders/nativeDecoderResolver";
 import { nativeHookKind } from "./nativeHookKind";

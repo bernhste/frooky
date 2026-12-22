@@ -1,15 +1,16 @@
 import { FrookyAgent } from "../src/FrookyAgent";
 import { moduleRegistry } from "../src/gum/moduleRegistry";
 import { moduleExports } from "../src/native/hook/nativeAddressResolver";
-import { PlatformSpec } from "../src/shared/entryPoint";
-import { InputFrookyConfig } from "../src/shared/frookyConfig";
-import { Hook, HookKind } from "../src/shared/hook/hook";
+import type { PlatformSpec } from "../src/shared/entryPoint";
+import type { InputFrookyConfig } from "../src/shared/frookyConfig";
+import type { Hook, HookKind } from "../src/shared/hook/hook";
 import { HookManager } from "../src/shared/hook/hookManager";
 import { compileNamePattern } from "../src/shared/namePattern";
 import { sleepMilliseconds } from "../src/shared/utils";
 import { clockReader } from "./clock";
 import { runOnNewThread } from "./harness";
-import { StepResult, Stopwatch } from "./installSteps";
+import type { StepResult } from "./installSteps";
+import { Stopwatch } from "./installSteps";
 
 export type InstallCase = {
   name: string;

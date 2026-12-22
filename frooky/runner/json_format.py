@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from json.encoder import encode_basestring, encode_basestring_ascii
-from typing import Any, Callable, Optional
+from typing import Any
 
 from .event_lines import parse_event, serialize_event
 
@@ -45,6 +46,6 @@ def _array_item(event: dict, ensure_ascii: bool) -> str:
     return " " * _INDENT + (_expanded(event, encode, _INDENT) if event else "{}")
 
 
-def format_array_item(line: str) -> Optional[str]:
+def format_array_item(line: str) -> str | None:
     event = parse_event(line)
     return None if event is None else serialize_event(event, _array_item)

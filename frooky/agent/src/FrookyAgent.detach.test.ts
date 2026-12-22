@@ -1,7 +1,7 @@
-import { BaseEvent } from "./shared/event/baseEvent";
-import { Hook } from "./shared/hook/hook";
-import { HookProgress } from "./shared/hook/hookDescriptions";
-import { HookManager } from "./shared/hook/hookManager";
+import type { BaseEvent } from "./shared/event/baseEvent";
+import type { Hook } from "./shared/hook/hook";
+import type { HookProgress } from "./shared/hook/hookDescriptions";
+import type { HookManager } from "./shared/hook/hookManager";
 import { logger } from "./shared/logger";
 import { ImmediateReadiness } from "./shared/platform";
 import { runOnNewThread } from "./shared/testSupport";

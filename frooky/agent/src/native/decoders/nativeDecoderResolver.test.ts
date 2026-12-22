@@ -1,6 +1,6 @@
 import { DEFAULT_DECODER_SETTINGS } from "../../shared/defaultValues";
-import { DecoderArgRole } from "../../shared/decoders/decoderArgs";
-import { DecoderName } from "../../shared/frookySettings";
+import type { DecoderArgRole } from "../../shared/decoders/decoderArgs";
+import type { DecoderName } from "../../shared/frookySettings";
 import { NativeDecoderResolver } from "./nativeDecoderResolver";
 import { NativeFallbackDecoder } from "./nativeFallbackDecoder";
 import { NativeReferenceDecoder } from "./nativeReferenceDecoder";

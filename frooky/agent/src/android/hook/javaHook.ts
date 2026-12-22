@@ -1,5 +1,5 @@
-import Java from "frida-java-bridge";
-import { Hook, MethodType } from "../../shared/hook/hook";
+import type Java from "frida-java-bridge";
+import type { Hook, MethodType } from "../../shared/hook/hook";
 
 export interface JavaHook extends Hook {
   method: Java.Method;

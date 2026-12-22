@@ -1,8 +1,11 @@
-import { FrookySettings, JavaDecoderName } from "../frookySettings";
-import { JavaHookDeclaration } from "../hook/hookDeclaration";
-import { InputParam, normalizeInputParams, normalizeInputMethodReturn } from "./inputDecodableTypes";
-import { JavaValueType, toFridaTypeName, toJavaCallerFilter } from "./inputJavaNames";
-import { InputMethodReturn, InputSettings, JavaConstants, mergeSettings, toHookDetails } from "./inputSettings";
+import type { FrookySettings, JavaDecoderName } from "../frookySettings";
+import type { JavaHookDeclaration } from "../hook/hookDeclaration";
+import type { InputParam } from "./inputDecodableTypes";
+import { normalizeInputParams, normalizeInputMethodReturn } from "./inputDecodableTypes";
+import type { JavaValueType } from "./inputJavaNames";
+import { toFridaTypeName, toJavaCallerFilter } from "./inputJavaNames";
+import type { InputMethodReturn, InputSettings, JavaConstants } from "./inputSettings";
+import { mergeSettings, toHookDetails } from "./inputSettings";
 
 /**
  * The name of a Java method, e.g. `doFinal`, or `$init` for constructors: only the name, without parameter types. A

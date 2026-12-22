@@ -1,10 +1,10 @@
-import { FrookyMetadata as InputFrookyMetadata } from "./frookyMetadata";
-import { NativeTypeName, NativeValueType } from "./inputParsing/inputDecodableTypes";
-import { InputJavaHookCollection } from "./inputParsing/inputJavaHookCollection";
-import { InputNativeHookCollection } from "./inputParsing/inputNativeHookCollection";
-import { InputObjcHookCollection } from "./inputParsing/inputObjcHookCollection";
-import { InputSwiftHookCollection } from "./inputParsing/inputSwiftHookCollection";
-import { InputSettings } from "./inputParsing/inputSettings";
+import type { FrookyMetadata as InputFrookyMetadata } from "./frookyMetadata";
+import type { NativeTypeName, NativeValueType } from "./inputParsing/inputDecodableTypes";
+import type { InputJavaHookCollection } from "./inputParsing/inputJavaHookCollection";
+import type { InputNativeHookCollection } from "./inputParsing/inputNativeHookCollection";
+import type { InputObjcHookCollection } from "./inputParsing/inputObjcHookCollection";
+import type { InputSwiftHookCollection } from "./inputParsing/inputSwiftHookCollection";
+import type { InputSettings } from "./inputParsing/inputSettings";
 
 /**
  * Root of a frooky hook file.

@@ -7,8 +7,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 
-import check  # noqa: E402
-from check import Check, command, em_dashes, main, misplaced_jsdoc  # noqa: E402
+import check
+from check import Check, command, em_dashes, main, misplaced_jsdoc
 
 EM_DASH = "\u2014"
 

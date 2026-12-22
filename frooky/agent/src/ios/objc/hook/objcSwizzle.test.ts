@@ -1,11 +1,12 @@
 import ObjC from "frida-objc-bridge";
 import { NativeCallerFilter } from "../../../gum/nativeCallerFilter";
 import { stackBounds } from "../../../gum/unsafeContext";
-import { CallerFilter } from "../../../shared/frookySettings";
-import { HookStackTrace, UnsafeContext } from "../../../shared/platformStackTrace";
+import type { CallerFilter } from "../../../shared/frookySettings";
+import type { HookStackTrace, UnsafeContext } from "../../../shared/platformStackTrace";
 import { LIBC } from "../../../shared/testSupport";
-import { ObjcHook } from "./objcHook";
-import { callbackArgTypes, ObjcSwizzler, SwizzledObjcHook, swizzleCallTypes } from "./objcSwizzle";
+import type { ObjcHook } from "./objcHook";
+import type { SwizzledObjcHook } from "./objcSwizzle";
+import { callbackArgTypes, ObjcSwizzler, swizzleCallTypes } from "./objcSwizzle";
 
 const CLASS_NAME = "FrookyObjcSwizzleTest";
 const IDLE_MS = 50;
@@ -332,5 +333,3 @@ describe("ObjcSwizzler", () => {
     });
   });
 });
-
-export {};

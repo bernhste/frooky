@@ -1,13 +1,13 @@
-import { AgentContext } from "../../shared/hook/agentContext";
+import type { AgentContext } from "../../shared/hook/agentContext";
 import { DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
 import { normalizeInputParams, normalizeInputReturn } from "../../shared/inputParsing/inputDecodableTypes";
-import { InputParamSettings } from "../../shared/inputParsing/inputSettings";
+import type { InputParamSettings } from "../../shared/inputParsing/inputSettings";
 import { enterHookCode, leaveHookCode } from "../../shared/hook/hookCodeGuard";
 import { logger } from "../../shared/logger";
-import { PlatformStackTrace } from "../../shared/platformStackTrace";
+import type { PlatformStackTrace } from "../../shared/platformStackTrace";
 import { addressHashCode } from "../../shared/utils";
-import { NativeHook } from "./nativeHook";
-import { NativeHookEvent } from "./nativeHookEvent";
+import type { NativeHook } from "./nativeHook";
+import type { NativeHookEvent } from "./nativeHookEvent";
 import { NativeHookManager } from "./nativeHookManager";
 import { describeWithCModule, LIBC, untilHooked } from "../../shared/testSupport";
 import { stackTrace, frookyAgent, cm, resultsOf, nativeHook } from "./nativeHookTestSupport";
@@ -155,7 +155,7 @@ describe("NativeHookManager", () => {
         );
         const hooks: NativeHook[] = resolved.map((hooks) => ({ ...hooks![0], symbolName: "add_one", address: cm.add_one }));
         const addOne = new NativeFunction(cm.add_one, "int", ["int"]);
-        const recordedBy = () => events.map((event) => event.argsIn![0].name).sort();
+        const recordedBy = () => events.map((event) => event.argsIn![0].name!).sort();
         return { manager, hooks, events, addOne, recordedBy };
       }
 

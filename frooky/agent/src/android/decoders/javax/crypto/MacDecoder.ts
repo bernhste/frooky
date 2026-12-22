@@ -1,6 +1,6 @@
 import type Java from "frida-java-bridge";
 import { Decoder } from "../../../../shared/decoders/baseDecoder";
-import { DecodedValue } from "../../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { inLocalFrame, JavaField, JavaMethod } from "../../../jni";
 import { chosenProviderName } from "../../utils/cryptoEngines";
 import { stringOrNull } from "../../utils/javaReferences";
@@ -16,7 +16,8 @@ const getMacLength = new JavaMethod<number>(MAC, "getMacLength", "()I", "int32")
 // See cryptoEngines.ts for why only a Mac with a chosen provider shows its provider and length.
 export class MacDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "MacDecoder";
-  readonly description = "Decodes a `javax.crypto.Mac`: algorithm, and once initialized its provider and MAC length, without choosing a provider.";
+  override readonly description =
+    "Decodes a `javax.crypto.Mac`: algorithm, and once initialized its provider and MAC length, without choosing a provider.";
 
   decode(value: Java.Wrapper): DecodedValue {
     if (value == null) return { type: this.type, name: this.name, value: null };

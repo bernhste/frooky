@@ -76,5 +76,3 @@ describe("requiresFuzzyBacktracer()", () => {
     expect(requiresFuzzyBacktracer("linux", "arm64", "unknown")).toBe(false);
   });
 });
-
-export {};

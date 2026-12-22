@@ -1,8 +1,10 @@
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
-import { countFilteredCall, filteredCallCount, Hook as FrookyHook } from "../shared/hook/hook";
+import type { Hook as FrookyHook } from "../shared/hook/hook";
+import { countFilteredCall, filteredCallCount } from "../shared/hook/hook";
 import { logger } from "../shared/logger";
 import { canCompileCModule, describeWithCModule, ERRNO_LOCATION, LIBC, untilHooked } from "../shared/testSupport";
-import { FunctionCallbacks, FunctionHook, FunctionListeners, NativeFiltering } from "./functionListeners";
+import type { FunctionCallbacks, FunctionHook, NativeFiltering } from "./functionListeners";
+import { FunctionListeners } from "./functionListeners";
 import { NativeCallerFilter } from "./nativeCallerFilter";
 
 // Module level: its code must outlive the hooks on it

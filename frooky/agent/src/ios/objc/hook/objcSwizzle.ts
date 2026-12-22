@@ -1,18 +1,20 @@
 import ObjC from "frida-objc-bridge";
-import { NativeCallerFilter } from "../../../gum/nativeCallerFilter";
+import type { NativeCallerFilter } from "../../../gum/nativeCallerFilter";
 import { bitsFromNumber } from "../../../gum/nativeFloatArgs";
 import { swizzledStackFrames } from "../../../gum/nativeStackTrace";
 import { detectUnsafeContext } from "../../../gum/unsafeContext";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
-import { CallCounts, RetiredCalls } from "../../../shared/hook/retiredCalls";
+import type { CallCounts } from "../../../shared/hook/retiredCalls";
+import { RetiredCalls } from "../../../shared/hook/retiredCalls";
 import { logger } from "../../../shared/logger";
-import { EMPTY_STACK_TRACE, HookStackTrace, UnsafeContext } from "../../../shared/platformStackTrace";
+import type { HookStackTrace, UnsafeContext } from "../../../shared/platformStackTrace";
+import { EMPTY_STACK_TRACE } from "../../../shared/platformStackTrace";
 import { canPassOnStructs, planArgPlaces, writeStruct } from "../objcStructs";
-import { ObjcCallTypes, ObjcMethodSignature, StructLayout } from "../objcTypeEncoding";
+import type { ObjcCallTypes, ObjcMethodSignature, StructLayout } from "../objcTypeEncoding";
 import { describeObjcHook } from "./objcHook";
 import { argSlotType, objcValueKind, planMethodArgSlots } from "../objcTypes";
-import { ObjcHook } from "./objcHook";
+import type { ObjcHook } from "./objcHook";
 
 export type SwizzledObjcHook<C = unknown> = {
   hook: ObjcHook;

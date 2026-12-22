@@ -1,14 +1,15 @@
-import { AgentContext } from "../../shared/hook/agentContext";
-import { FunctionHook, FunctionListeners, NativeFiltering } from "../../gum/functionListeners";
+import type { AgentContext } from "../../shared/hook/agentContext";
+import type { FunctionHook, NativeFiltering } from "../../gum/functionListeners";
+import { FunctionListeners } from "../../gum/functionListeners";
 import { HookedCodeIndex, INTERCEPTOR_PATCH_BYTES } from "../../gum/hookedCodeIndex";
 import { moduleRegistry } from "../../gum/moduleRegistry";
 import { NativeCallerFilter, onlyMatchingCallers } from "../../gum/nativeCallerFilter";
 import { compileFilteredListener } from "../../gum/nativeFilteredListener";
+import type { NativeArgSlot } from "../../gum/nativeFloatArgs";
 import {
   areFridaArgs,
   collectArgs,
   fridaArgCount,
-  NativeArgSlot,
   planArgSlots,
   planFloatRetTypeSlot,
   readFloatArgBits,
@@ -17,29 +18,35 @@ import {
   writeFloatRegister,
 } from "../../gum/nativeFloatArgs";
 import { detectUnsafeContext } from "../../gum/unsafeContext";
-import { Decoder } from "../../shared/decoders/baseDecoder";
-import { DecodedArgs, DecodedReturnValue, DecodedValue } from "../../shared/decoders/decodedValue";
+import type { Decoder } from "../../shared/decoders/baseDecoder";
+import type { DecodedArgs, DecodedReturnValue, DecodedValue } from "../../shared/decoders/decodedValue";
 import { guardHookCode } from "../../shared/hook/hookCodeGuard";
-import { NativeHookDeclaration, NativeSymbolHookDeclaration } from "../../shared/hook/hookDeclaration";
-import { HookManager, LaterHooks, ParamDecoder, Resolution, Waiting } from "../../shared/hook/hookManager";
+import type { NativeHookDeclaration, NativeSymbolHookDeclaration } from "../../shared/hook/hookDeclaration";
+import type { LaterHooks, ParamDecoder, Resolution, Waiting } from "../../shared/hook/hookManager";
+import { HookManager } from "../../shared/hook/hookManager";
 import { cancelWhenAllRemoved } from "../../shared/hook/watchLookup";
 import { describeNativeTarget } from "../../shared/inputParsing/inputNativeHookCollection";
 import { logger } from "../../shared/logger";
-import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace } from "../../shared/platformStackTrace";
+import type { HookStackTrace, PlatformStackTrace } from "../../shared/platformStackTrace";
+import { EMPTY_STACK_TRACE, needsStackTrace } from "../../shared/platformStackTrace";
 import { addressHashCode, fromSource, plural } from "../../shared/utils";
-import { compileNamePattern, NamePattern } from "../../shared/namePattern";
-import { DecoderResolver } from "../../shared/decoders/decoderResolver";
+import type { NamePattern } from "../../shared/namePattern";
+import { compileNamePattern } from "../../shared/namePattern";
+import type { DecoderResolver } from "../../shared/decoders/decoderResolver";
 import { NativeDecoderResolver } from "../decoders/nativeDecoderResolver";
 import { errnoReader } from "../decoders/nativeErrno";
 import { cTypeOf } from "../decoders/nativeFridaType";
-import { describeKnownFunction, KnownDeclaration, knownDeclaration, KnownLibrary } from "../knownFunctions";
+import type { KnownDeclaration, KnownLibrary } from "../knownFunctions";
+import { describeKnownFunction, knownDeclaration } from "../knownFunctions";
 import { NativeModuleWatcher } from "../nativeModuleWatcher";
 import { resolveNamedTypes } from "../nativeTypes";
-import { loadedModuleFunctions, ModuleExports, moduleExports, resolveNativeHook, resolveNativeHookInMatchingModule } from "./nativeAddressResolver";
-import { NativeHook } from "./nativeHook";
+import type { ModuleExports } from "./nativeAddressResolver";
+import { loadedModuleFunctions, moduleExports, resolveNativeHook, resolveNativeHookInMatchingModule } from "./nativeAddressResolver";
+import type { NativeHook } from "./nativeHook";
 import { NativeHookEvent } from "./nativeHookEvent";
-import { JavaReferenceBuilder } from "./nativeSetValue";
-import { applyWrites, planValueChanges, ValueChanges } from "./nativeValueChanges";
+import type { JavaReferenceBuilder } from "./nativeSetValue";
+import type { ValueChanges } from "./nativeValueChanges";
+import { applyWrites, planValueChanges } from "./nativeValueChanges";
 
 type ModulePatternHook = {
   index: number;
@@ -371,7 +378,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     return countSuccessfulHooks;
   }
 
-  public crashHookLookup(): HookedCodeIndex<NativeHook> {
+  public override crashHookLookup(): HookedCodeIndex<NativeHook> {
     return this.hookIndex;
   }
 
@@ -474,7 +481,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     let decodeMs = 0;
 
     if (plan.needsArgs) {
-      const effectiveArgs = takesFridaArgs ? (args as unknown as NativePointer[]) : collectArgs(args, context.context, argSlots);
+      const effectiveArgs = takesFridaArgs ? args : collectArgs(args, context.context, argSlots);
       if (argDecoders.in.length > 0) {
         const decodeStart = Date.now();
         argsIn = this.decodeArgs(effectiveArgs, argDecoders.in, logTarget);

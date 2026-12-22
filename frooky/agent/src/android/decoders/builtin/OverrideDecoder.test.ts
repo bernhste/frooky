@@ -1,8 +1,8 @@
 import type Java from "frida-java-bridge";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
-import { Decodable } from "../../../shared/decoders/decodable";
-import { DecoderArgValues } from "../../../shared/decoders/decoderArgs";
-import { DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { Decodable } from "../../../shared/decoders/decodable";
+import type { DecoderArgValues } from "../../../shared/decoders/decoderArgs";
+import type { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import { OverrideDecoder } from "./OverrideDecoder";
 

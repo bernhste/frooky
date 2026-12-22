@@ -1,11 +1,12 @@
 import Java from "frida-java-bridge";
-import { FrookyAgent } from "../../FrookyAgent";
+import type { FrookyAgent } from "../../FrookyAgent";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
-import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
-import { PlatformStackTrace } from "../../shared/platformStackTrace";
+import type { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
+import type { PlatformStackTrace } from "../../shared/platformStackTrace";
 import { sleepMilliseconds } from "../../shared/utils";
-import { isWaiting, LaterHooks, Resolution, Waiting } from "../../shared/hook/hookManager";
-import { JavaHook } from "./javaHook";
+import type { LaterHooks, Resolution, Waiting } from "../../shared/hook/hookManager";
+import { isWaiting } from "../../shared/hook/hookManager";
+import type { JavaHook } from "./javaHook";
 
 // resolveHooks() installs nothing, so it can run against always-loaded classes like java.lang.String
 export const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };

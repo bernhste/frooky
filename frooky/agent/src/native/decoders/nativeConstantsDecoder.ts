@@ -1,8 +1,9 @@
 import { Decoder } from "../../shared/decoders/baseDecoder";
-import { Decodable } from "../../shared/decoders/decodable";
-import { DecodedValue } from "../../shared/decoders/decodedValue";
+import type { Decodable } from "../../shared/decoders/decodable";
+import type { DecodedValue } from "../../shared/decoders/decodedValue";
 import { logger } from "../../shared/logger";
-import { ConstantSet, decodeConstant, decodeBitmask } from "../../shared/decoders/constantNames";
+import type { ConstantSet } from "../../shared/decoders/constantNames";
+import { decodeConstant, decodeBitmask } from "../../shared/decoders/constantNames";
 import { FUNDAMENTAL_TYPE_SIZES, parseNativeFridaType } from "./nativeFridaType";
 import { decodeSigned64 } from "./nativeValueDecoder";
 
@@ -31,7 +32,7 @@ function integerValue(bits: UInt64, { size, unsigned }: NativeIntType): number |
 
 export class NativeConstantsDecoder extends Decoder<NativePointer> {
   readonly decoderName = "NativeConstantsDecoder";
-  readonly description = "Decodes an integer to the name of the constant with that value, of the ones given or of a preset.";
+  override readonly description = "Decodes an integer to the name of the constant with that value, of the ones given or of a preset.";
 
   private readonly constants: Record<string, number> | undefined;
   private readonly intType = nativeIntType(this.type);
@@ -59,7 +60,7 @@ export class NativeConstantsDecoder extends Decoder<NativePointer> {
 
 export class NativeBitmaskDecoder extends Decoder<NativePointer> {
   readonly decoderName = "NativeBitmaskDecoder";
-  readonly description = "Decodes an integer bitmask to the names of the constants whose bits are set, of the ones given or of a preset.";
+  override readonly description = "Decodes an integer bitmask to the names of the constants whose bits are set, of the ones given or of a preset.";
 
   private readonly constantSet: ConstantSet | undefined;
   private readonly intType = nativeIntType(this.type);

@@ -1,4 +1,5 @@
-import { combineCrashHookLookups, CrashHookLookup, installCrashReporter, isReportableException } from "./crashReporter";
+import type { CrashHookLookup } from "./crashReporter";
+import { combineCrashHookLookups, installCrashReporter, isReportableException } from "./crashReporter";
 
 describe("isReportableException()", () => {
   it("reports an abort, e.g. ART's after a JNI error", () => {

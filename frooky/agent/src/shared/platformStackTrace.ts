@@ -1,4 +1,4 @@
-import { HookSettings } from "./frookySettings";
+import type { HookSettings } from "./frookySettings";
 
 export type UnsafeContext =
   // Alternate signal stack (typically 32 KB); symbolizing or a Java walk can overflow it.

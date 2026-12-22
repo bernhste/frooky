@@ -1,11 +1,14 @@
 import ObjC from "frida-objc-bridge";
-import Swift, { SwiftValue } from "frida-swift-bridge";
-import { Metadata, metadataFor, ValueInstance } from "frida-swift-bridge/abi";
+import type { SwiftValue } from "frida-swift-bridge";
+import Swift from "frida-swift-bridge";
+import type { Metadata, ValueInstance } from "frida-swift-bridge/abi";
+import { metadataFor } from "frida-swift-bridge/abi";
 import { iosPlatform } from "../src/ios/platform";
 import { instanceFromJSNoJit } from "../src/ios/swift/decoders/swiftBridging";
 import { decoderFor, withSwiftValue } from "../src/ios/swift/decoders/swiftTestValues";
-import { InputSettings } from "../src/shared/inputParsing/inputSettings";
-import { BenchmarkCase, callFromDeepStack, createBenchmarkExports, endToEndCases, PrepareCalls, runOnNewThread, StressCase } from "./harness";
+import type { InputSettings } from "../src/shared/inputParsing/inputSettings";
+import type { BenchmarkCase, PrepareCalls, StressCase } from "./harness";
+import { callFromDeepStack, createBenchmarkExports, endToEndCases, runOnNewThread } from "./harness";
 import { callThroughLfind, MANY_MODULES, MATCHING, NEGATED, nativeCases, nativeRequestCases, NOT_MATCHING } from "./nativeCases";
 
 // Returns its argument, in the iOS target app (tests/target-apps/ios/value-passing).
@@ -224,7 +227,7 @@ function dataWords(length: number): Words {
     ["pointer"],
   );
   const bytes = ObjC.classes.NSData.dataWithBytes_length_(Memory.allocUtf8String("x".repeat(length)), length).retain();
-  return fromNSData(bytes.handle) as Words;
+  return fromNSData(bytes.handle);
 }
 
 // A value releases what it refers to, e.g. the text of a string, when its wrapper is collected.
@@ -513,7 +516,7 @@ rpc.exports = createBenchmarkExports(
     const requestTarget = {
       address: receiveRequest,
       caller: "CoreFoundation",
-      prepareCalls: (number: number, socketAddress: NativePointer, buffer: NativePointer) =>
+      prepareCalls: (_number: number, socketAddress: NativePointer, buffer: NativePointer) =>
         callThroughCFDictionary(receiveRequest, socketAddress, buffer),
       runOnThread: runOnNewThread,
       prepareDeepCalls: callFromDeepStack(() => callRequest(42, NULL, NULL)),

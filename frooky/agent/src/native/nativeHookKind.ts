@@ -1,10 +1,13 @@
-import { defineHookKind, describeLookupName, HookKindDefinition } from "../shared/hook/hookKind";
+import type { HookKindDefinition } from "../shared/hook/hookKind";
+import { defineHookKind, describeLookupName } from "../shared/hook/hookKind";
 import { describeNativeTarget, isNativeHookCollection, normalizeNativeHook } from "../shared/inputParsing/inputNativeHookCollection";
-import { TargetPlatform } from "../shared/platform";
-import { PlatformStackTrace } from "../shared/platformStackTrace";
+import type { TargetPlatform } from "../shared/platform";
+import type { PlatformStackTrace } from "../shared/platformStackTrace";
 import { finalizeNativeHook, skipBlockedFunction } from "./hook/nativeHookChecks";
-import { NativeHookManager, NativeHookManagerOptions } from "./hook/nativeHookManager";
-import { applyTypeDefinitions, PlatformCType, skipHooksWithUnknownTypes } from "./nativeTypes";
+import type { NativeHookManagerOptions } from "./hook/nativeHookManager";
+import { NativeHookManager } from "./hook/nativeHookManager";
+import type { PlatformCType } from "./nativeTypes";
+import { applyTypeDefinitions, skipHooksWithUnknownTypes } from "./nativeTypes";
 
 export type NativeHookKindOptions = NativeHookManagerOptions & {
   // Types passed by value that only this platform has, e.g. `CFStringRef`.

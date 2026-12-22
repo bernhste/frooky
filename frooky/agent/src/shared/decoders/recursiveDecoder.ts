@@ -1,7 +1,7 @@
 import { Decoder } from "./baseDecoder";
-import { DecodedValue } from "./decodedValue";
-import { DecoderArgValues } from "./decoderArgs";
-import { DecoderSettings } from "../frookySettings";
+import type { DecodedValue } from "./decodedValue";
+import type { DecoderArgValues } from "./decoderArgs";
+import type { DecoderSettings } from "../frookySettings";
 
 export const MAX_DEPTH_MARKER = "[max depth reached]";
 export const MAX_ITEMS_PER_VALUE_MARKER = "[max items per value reached]";

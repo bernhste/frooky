@@ -3,7 +3,7 @@ from __future__ import annotations
 import contextlib
 import sys
 import threading
-from typing import Callable, Optional
+from collections.abc import Callable
 
 import frida
 
@@ -35,14 +35,13 @@ def get_device(options: RunnerOptions, choose: Callable[[list[frida.Device]], fr
     if options.device_id:
         device_id = options.device_id
         return _find_device(lambda manager, timeout: manager.get_device_by_id(device_id, timeout))[1]
-    elif options.host:
+    if options.host:
         return frida.get_device_manager().add_remote_device(options.host, certificate=options.certificate, token=options.token)
-    elif options.remote:
+    if options.remote:
         return frida.get_remote_device()
-    elif options.use_usb:
+    if options.use_usb:
         return get_usb_device(choose or choose_device)
-    else:
-        return frida.get_local_device()
+    return frida.get_local_device()
 
 
 def get_usb_device(choose: Callable[[list[frida.Device]], frida.Device]) -> frida.Device:
@@ -84,7 +83,7 @@ def choose_device(devices: list[frida.Device], prompt: Callable[[str], str] = in
                 return device
 
 
-def detect_platform(device: frida.Device, pid: Optional[int] = None) -> str:
+def detect_platform(device: frida.Device, pid: int | None = None) -> str:
     params = device.query_system_parameters()
     os_id = params.get("os", {}).get("id")
     # iOS Simulator apps run on the Mac's local device, so check the process PID.
@@ -97,7 +96,7 @@ def detect_platform(device: frida.Device, pid: Optional[int] = None) -> str:
     return os_id
 
 
-def _running_app_pid(device: frida.Device, identifier: str) -> Optional[int]:
+def _running_app_pid(device: frida.Device, identifier: str) -> int | None:
     try:
         apps = device.enumerate_applications()
     except Exception:
@@ -106,17 +105,17 @@ def _running_app_pid(device: frida.Device, identifier: str) -> Optional[int]:
     return next((app.pid for app in apps if app.identifier == identifier and app.pid != 0), None)
 
 
-def attach_or_spawn(device: frida.Device, options: RunnerOptions, log: Optional[Callable[[str], None]] = None) -> tuple[frida.Session, Optional[int]]:
+def attach_or_spawn(device: frida.Device, options: RunnerOptions, log: Callable[[str], None] | None = None) -> tuple[frida.Session, int | None]:
     if options.attach_frontmost:
         app = device.get_frontmost_application()
         if app is None:
             raise RuntimeError("No frontmost application found")
         return device.attach(app.pid), None
 
-    elif options.attach_name:
+    if options.attach_name:
         return device.attach(options.attach_name), None
 
-    elif options.attach_identifier:
+    if options.attach_identifier:
         pid = _running_app_pid(device, options.attach_identifier)
         if pid is not None:
             return device.attach(pid), None
@@ -127,10 +126,10 @@ def attach_or_spawn(device: frida.Device, options: RunnerOptions, log: Optional[
                 return simulator.attach(device, pid, log=log), None
         return device.attach(options.attach_identifier), None
 
-    elif options.attach_pid:
+    if options.attach_pid:
         return device.attach(options.attach_pid), None
 
-    elif options.spawn:
+    if options.spawn:
         # Frida cannot spawn iOS Simulator apps; launch and attach immediately (process is not suspended).
         if simulator.is_mac(device) and simulator.is_installed(options.spawn):
             return simulator.attach(device, simulator.launch(options.spawn), log=log), None
@@ -144,11 +143,10 @@ def attach_or_spawn(device: frida.Device, options: RunnerOptions, log: Optional[
             raise
         return session, pid
 
-    else:
-        raise RuntimeError("No target specified")
+    raise RuntimeError("No target specified")
 
 
-def session_pid(session: frida.Session) -> Optional[int]:
+def session_pid(session: frida.Session) -> int | None:
     pid = getattr(getattr(session, "_impl", None), "pid", None)
     return pid if isinstance(pid, int) else None
 
@@ -196,12 +194,12 @@ def describe_target(device: frida.Device, options: RunnerOptions, spawned: bool 
         if app:
             return f"frontmost application: {app.name} (PID: {app.pid})"
         return "frontmost application"
-    elif options.attach_name:
+    if options.attach_name:
         return options.attach_name
-    elif options.attach_identifier:
+    if options.attach_identifier:
         return options.attach_identifier
-    elif options.attach_pid:
+    if options.attach_pid:
         return str(options.attach_pid)
-    elif options.spawn:
+    if options.spawn:
         return f"{options.spawn} (spawned)" if spawned else f"{options.spawn} (launched, attached)"
     return "unknown target"

@@ -1,5 +1,7 @@
-import { diffConfig, LoadedHookEntry } from "./configDiff";
-import { describeLookupName, HookKindMeta } from "./hookKind";
+import type { LoadedHookEntry } from "./configDiff";
+import { diffConfig } from "./configDiff";
+import type { HookKindMeta } from "./hookKind";
+import { describeLookupName } from "./hookKind";
 import { describeNativeTarget } from "../inputParsing/inputNativeHookCollection";
 import { describeObjcTarget } from "../inputParsing/inputObjcHookCollection";
 import { describeSwiftTarget } from "../inputParsing/inputSwiftHookCollection";

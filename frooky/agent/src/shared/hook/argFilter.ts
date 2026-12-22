@@ -1,4 +1,4 @@
-import { ArgFilter, ArgFilterCondition, ConstantValues } from "../frookySettings";
+import type { ArgFilter, ArgFilterCondition, ConstantValues } from "../frookySettings";
 
 // Whether a call with this decoded argument is recorded.
 export type ArgMatcher = (decodedValue: unknown) => boolean;

@@ -1,4 +1,5 @@
-import { compileClassPattern, compileNamePattern, NamePattern } from "./namePattern";
+import type { NamePattern } from "./namePattern";
+import { compileClassPattern, compileNamePattern } from "./namePattern";
 
 // `name` if `pattern` matches it, so a failing test shows the name
 function matchOf(pattern: NamePattern, name: string): string | null {

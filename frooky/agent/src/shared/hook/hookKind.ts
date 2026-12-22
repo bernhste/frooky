@@ -1,19 +1,20 @@
-import { AgentContext } from "./agentContext";
-import { Param } from "../decoders/decodable";
+import type { AgentContext } from "./agentContext";
+import type { Param } from "../decoders/decodable";
 import { DEFAULT_HOOK_SETTINGS } from "../defaultValues";
-import { InputFrookyConfig } from "../frookyConfig";
-import { FrookySettings, HookSettings } from "../frookySettings";
+import type { InputFrookyConfig } from "../frookyConfig";
+import type { FrookySettings, HookSettings } from "../frookySettings";
 import { isJavaHookCollection } from "../inputParsing/inputJavaHookCollection";
 import { isNativeHookCollection } from "../inputParsing/inputNativeHookCollection";
 import { isObjcHookCollection } from "../inputParsing/inputObjcHookCollection";
-import { InputSettings, mergeSettings } from "../inputParsing/inputSettings";
+import type { InputSettings } from "../inputParsing/inputSettings";
+import { mergeSettings } from "../inputParsing/inputSettings";
 import { isSwiftHookCollection } from "../inputParsing/inputSwiftHookCollection";
 import { logger } from "../logger";
 import { stringifyForLog } from "../logTypeName";
 import { errorMessage } from "../utils";
 import { compileArgFilter } from "./argFilter";
 import { compileCallerFilter } from "./callerFilter";
-import { Hook, HookKind } from "./hook";
+import type { Hook, HookKind } from "./hook";
 import type { HookManager } from "./hookManager";
 
 export type SupportedHookSettings = Readonly<Record<keyof HookSettings, boolean>>;
@@ -51,7 +52,7 @@ export function defineHookKind<
   THook extends Hook = Hook,
   TManager extends HookManager<TDeclaration, THook, any> = HookManager<TDeclaration, THook, any>,
 >(definition: HookKindDefinition<TDeclaration, TCollection, THook, TManager>): HookKindDefinition {
-  return definition as unknown as HookKindDefinition;
+  return definition;
 }
 
 export type CollectionKindInfo = {

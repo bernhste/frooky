@@ -1,7 +1,7 @@
 import Java from "frida-java-bridge";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
-import { DecodedValue } from "../../shared/decoders/decodedValue";
-import { JavaHook } from "./javaHook";
+import type { DecodedValue } from "../../shared/decoders/decodedValue";
+import type { JavaHook } from "./javaHook";
 import { JavaHookEvent } from "./javaHookEvent";
 
 const typesOf = (values: unknown) => (values as DecodedValue[]).map(({ type }) => type);
@@ -77,5 +77,3 @@ describe("JavaHookEvent.toJsonText()", () => {
     });
   });
 });
-
-export {};

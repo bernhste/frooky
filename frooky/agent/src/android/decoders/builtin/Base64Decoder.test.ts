@@ -174,5 +174,3 @@ describe("Base64Decoder", () => {
     });
   });
 });
-
-export {};

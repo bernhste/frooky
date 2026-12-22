@@ -1,5 +1,5 @@
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
-import { NativeHookDeclaration } from "../../shared/hook/hookDeclaration";
+import type { NativeHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { logger } from "../../shared/logger";
 import { itOnAndroid, LIBC } from "../../shared/testSupport";
 import { moduleExports, resolveNativeHook } from "./nativeAddressResolver";

@@ -1,6 +1,6 @@
 import type Java from "frida-java-bridge";
 import { Decoder } from "../../../../shared/decoders/baseDecoder";
-import { DecodedValue } from "../../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { inLocalFrame, JavaField, JavaMethod } from "../../../jni";
 import { chosenProviderName } from "../../utils/cryptoEngines";
 import { stringOrNull } from "../../utils/javaReferences";
@@ -13,7 +13,7 @@ const getDigestLength = new JavaMethod<number>(DIGEST, "getDigestLength", "()I",
 
 export class MessageDigestDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "MessageDigestDecoder";
-  readonly description = "Decodes a `java.security.MessageDigest`: algorithm, provider and digest length in bytes.";
+  override readonly description = "Decodes a `java.security.MessageDigest`: algorithm, provider and digest length in bytes.";
 
   decode(value: Java.Wrapper): DecodedValue {
     if (value == null) return { type: this.type, name: this.name, value: null };

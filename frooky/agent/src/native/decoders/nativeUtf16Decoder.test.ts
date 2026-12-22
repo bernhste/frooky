@@ -1,6 +1,6 @@
 import { DEFAULT_DECODER_SETTINGS } from "../../shared/defaultValues";
-import { DecoderName } from "../../shared/frookySettings";
-import { DecoderSettings } from "../../shared/frookySettings";
+import type { DecoderName } from "../../shared/frookySettings";
+import type { DecoderSettings } from "../../shared/frookySettings";
 import { NativeDecoderResolver } from "./nativeDecoderResolver";
 import { isUtf16PointerType, NativeUtf16Decoder } from "./nativeUtf16Decoder";
 

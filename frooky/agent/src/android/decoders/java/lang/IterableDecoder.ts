@@ -1,7 +1,7 @@
 import type Java from "frida-java-bridge";
 import { RecursiveDecoder } from "../../../../shared/decoders/recursiveDecoder";
-import { DecoderSettings } from "../../../../shared/frookySettings";
-import { DecodedValue } from "../../../../shared/decoders/decodedValue";
+import type { DecoderSettings } from "../../../../shared/frookySettings";
+import type { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { visitElements } from "../../../jni";
 import { ElementDecoder } from "../../utils/javaReferences";
 import { logger } from "../../../../shared/logger";
@@ -9,7 +9,7 @@ import { logTypeName, logTypeNames } from "../../../../shared/logTypeName";
 
 export class IterableDecoder extends RecursiveDecoder<Java.Wrapper> {
   readonly decoderName = "IterableDecoder";
-  readonly description = "Decodes any `java.lang.Iterable` (List, Set, ...) by iterating its elements, up to `maxItems` elements.";
+  override readonly description = "Decodes any `java.lang.Iterable` (List, Set, ...) by iterating its elements, up to `maxItems` elements.";
 
   protected decodeRecursive(value: Java.Wrapper, childSettings: DecoderSettings): DecodedValue {
     const values: unknown[] = [];

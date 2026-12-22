@@ -1,8 +1,10 @@
-import { bitsFromNumber, NativeArgSlot } from "../../gum/nativeFloatArgs";
-import { Param, RetType } from "../../shared/decoders/decodable";
+import type { NativeArgSlot } from "../../gum/nativeFloatArgs";
+import { bitsFromNumber } from "../../gum/nativeFloatArgs";
+import type { Param, RetType } from "../../shared/decoders/decodable";
 import { describeSetError, warnValueNotSet } from "../../shared/hook/setValue";
 import { logger } from "../../shared/logger";
-import { BitsSource, bytesSource, JavaReferenceBuilder, nativeSetValue, NativeSetValue } from "./nativeSetValue";
+import type { BitsSource, JavaReferenceBuilder, NativeSetValue } from "./nativeSetValue";
+import { bytesSource, nativeSetValue } from "./nativeSetValue";
 
 type PlannedSet = { bits: BitsSource; paramIndex: number; slot: NativeArgSlot };
 type PlannedWrite = { paramIndex: number; bytes: Uint8Array };

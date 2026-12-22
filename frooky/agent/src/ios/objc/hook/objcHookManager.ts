@@ -1,22 +1,28 @@
 import ObjC from "frida-objc-bridge";
-import { AgentContext } from "../../../shared/hook/agentContext";
+import type { AgentContext } from "../../../shared/hook/agentContext";
 import { moduleRegistry } from "../../../gum/moduleRegistry";
-import { FunctionHook, FunctionListeners, NativeFiltering } from "../../../gum/functionListeners";
-import { HookedCodeIndex, HookedCodeRange, INTERCEPTOR_PATCH_BYTES } from "../../../gum/hookedCodeIndex";
-import { collectArgs, NativeArgSlot, planFloatRetTypeSlot, readFloatArgBits, writeArgSlot, writeFloatRegister } from "../../../gum/nativeFloatArgs";
+import type { FunctionHook, NativeFiltering } from "../../../gum/functionListeners";
+import { FunctionListeners } from "../../../gum/functionListeners";
+import type { HookedCodeRange } from "../../../gum/hookedCodeIndex";
+import { HookedCodeIndex, INTERCEPTOR_PATCH_BYTES } from "../../../gum/hookedCodeIndex";
+import type { NativeArgSlot } from "../../../gum/nativeFloatArgs";
+import { collectArgs, planFloatRetTypeSlot, readFloatArgBits, writeArgSlot, writeFloatRegister } from "../../../gum/nativeFloatArgs";
 import { NativeCallerFilter, onlyMatchingCallers } from "../../../gum/nativeCallerFilter";
 import { detectUnsafeContext } from "../../../gum/unsafeContext";
-import { Decoder } from "../../../shared/decoders/baseDecoder";
-import { Decodable, Param } from "../../../shared/decoders/decodable";
-import { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { Decoder } from "../../../shared/decoders/baseDecoder";
+import type { Decodable, Param } from "../../../shared/decoders/decodable";
+import type { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
 import { guardHookCode } from "../../../shared/hook/hookCodeGuard";
-import { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
-import { HookManager, LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
+import type { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
+import type { LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
+import { HookManager } from "../../../shared/hook/hookManager";
 import { parseObjcMethodName } from "../../../shared/inputParsing/inputObjcHookCollection";
 import { logger } from "../../../shared/logger";
-import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
+import type { HookStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
+import { EMPTY_STACK_TRACE, needsStackTrace } from "../../../shared/platformStackTrace";
 import { addressHashCode, errorMessage, fromSource, plural } from "../../../shared/utils";
-import { compileNamePattern, NamePattern } from "../../../shared/namePattern";
+import type { NamePattern } from "../../../shared/namePattern";
+import { compileNamePattern } from "../../../shared/namePattern";
 import { isInApp } from "../../appBundle";
 import { lookUpTypes } from "../../typeLookup";
 import { ObjcDecoderResolver } from "../decoders/objcDecoderResolver";
@@ -25,15 +31,21 @@ import { loadedObjcClassNames, objcClassNamesInModules } from "../objcClasses";
 import { ownMethodsByImplementation } from "../objcMethodImplementations";
 import { loadedSubclasses, subclassesOverriding } from "../objcSubclasses";
 import { ObjcStructDecoder } from "../decoders/objcStructDecoder";
-import { ArgPlace, argCountOf, planArgPlaces, readReturnedStruct, readsRegisters, readStructArg, returnsInMemory, StructPlace } from "../objcStructs";
-import { parseObjcMethodEncoding, StructLayout } from "../objcTypeEncoding";
+import type { ArgPlace, StructPlace } from "../objcStructs";
+import { argCountOf, planArgPlaces, readReturnedStruct, readsRegisters, readStructArg, returnsInMemory } from "../objcStructs";
+import type { StructLayout } from "../objcTypeEncoding";
+import { parseObjcMethodEncoding } from "../objcTypeEncoding";
 import { argSlotType } from "../objcTypes";
-import { describeObjcHook, ObjcHook } from "./objcHook";
+import type { ObjcHook } from "./objcHook";
+import { describeObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
-import { ObjcSwizzler, SwizzledObjcHook, swizzleCallTypes } from "./objcSwizzle";
+import type { SwizzledObjcHook } from "./objcSwizzle";
+import { ObjcSwizzler, swizzleCallTypes } from "./objcSwizzle";
 import { DETACH_RELEASE_TIMEOUT_MS } from "../../../shared/hook/retiredCalls";
-import { objcSetBits, ObjcSetValue, objcSwizzleValue } from "./objcSetValue";
-import { ObjcChanges, planObjcChanges } from "./objcValueChanges";
+import type { ObjcSetValue } from "./objcSetValue";
+import { objcSetBits, objcSwizzleValue } from "./objcSetValue";
+import type { ObjcChanges } from "./objcValueChanges";
+import { planObjcChanges } from "./objcValueChanges";
 
 // `auto` uses Interceptor where patching works and falls back to swizzling; `swizzle` forces swizzling where supported.
 export type ObjcHookMechanism = "auto" | "swizzle";
@@ -167,10 +179,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     this.mechanism = options.mechanism ?? "auto";
     this.codeSigningPolicy = options.codeSigningPolicy ?? Process.codeSigningPolicy;
     const attach = options.attach ?? ((address, callbacks) => Interceptor.attach(address, callbacks));
-    this.listeners = new FunctionListeners(
-      (address, callbacks) => attach(address, callbacks as InvocationListenerCallbacks),
-      options.attach ? undefined : OBJC_NATIVE_FILTERING,
-    );
+    this.listeners = new FunctionListeners((address, callbacks) => attach(address, callbacks), options.attach ? undefined : OBJC_NATIVE_FILTERING);
   }
 
   async resolveHooks(
@@ -231,7 +240,9 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         install: (hooks) => this.registerHooks(hooks, source),
         laterHooks,
       });
-      indices.forEach((index, i) => (results[index] = resolutions[i]));
+      indices.forEach((index, i) => {
+        results[index] = resolutions[i];
+      });
     }
     return results;
   }
@@ -410,12 +421,12 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     }
   }
 
-  crashHookLookup(): HookedCodeIndex<ObjcHook> {
+  override crashHookLookup(): HookedCodeIndex<ObjcHook> {
     return this.hookIndex;
   }
 
   // Restores swizzled methods and waits for callbacks to drain before the agent unloads and frees them.
-  async prepareDetach(): Promise<void> {
+  override async prepareDetach(): Promise<void> {
     if (!(await this.swizzler.restoreAll(DETACH_RELEASE_TIMEOUT_MS))) {
       logger.warn(
         `${plural(this.swizzler.retiredCount, "restored Objective-C method")} still in use after ${DETACH_RELEASE_TIMEOUT_MS} ms, the app may crash when frooky detaches`,

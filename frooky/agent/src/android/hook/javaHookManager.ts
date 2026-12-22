@@ -1,30 +1,35 @@
 import Java from "frida-java-bridge";
-import { AgentContext } from "../../shared/hook/agentContext";
-import { Decoder } from "../../shared/decoders/baseDecoder";
-import { DecodedArgs, DecodedValue } from "../../shared/decoders/decodedValue";
+import type { AgentContext } from "../../shared/hook/agentContext";
+import type { Decoder } from "../../shared/decoders/baseDecoder";
+import type { DecodedArgs, DecodedValue } from "../../shared/decoders/decodedValue";
 import { countFilteredCall } from "../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../shared/hook/hookCodeGuard";
-import { HookManager, LaterHooks, ParamDecoder, Resolution } from "../../shared/hook/hookManager";
-import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
+import type { LaterHooks, ParamDecoder, Resolution } from "../../shared/hook/hookManager";
+import { HookManager } from "../../shared/hook/hookManager";
+import type { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { watchLookup } from "../../shared/hook/watchLookup";
 import { logger } from "../../shared/logger";
 import { logTypeName, logTypeNames } from "../../shared/logTypeName";
-import { HookStackTrace, needsStackTrace, PlatformStackTrace, UnsafeContext } from "../../shared/platformStackTrace";
+import type { HookStackTrace, PlatformStackTrace, UnsafeContext } from "../../shared/platformStackTrace";
+import { needsStackTrace } from "../../shared/platformStackTrace";
 import { errorMessage, fromSource, plural } from "../../shared/utils";
 import { detectUnsafeContext } from "../../gum/unsafeContext";
 import { JavaDecoderResolver } from "../decoders/javaDecoderResolver";
 import { javaIdentityHashCode } from "../decoders/utils/javaValues";
 import { awaitGcInstrumentation, initializeClass, installJavaHook, repairAccessFlags } from "../javaBridgeWorkarounds";
 import { classFactoryOf } from "../javaClassFactories";
-import { hookedClassName, JavaHook } from "./javaHook";
+import type { JavaHook } from "./javaHook";
+import { hookedClassName } from "./javaHook";
 import { countCalls, RetiredReplacements } from "./retiredReplacements";
 import { resolveMethodHooks } from "./javaMethodResolver";
-import { JavaClassResolver, MethodObserver } from "./javaClassResolver";
+import type { MethodObserver } from "./javaClassResolver";
+import { JavaClassResolver } from "./javaClassResolver";
 import { JavaHookEvent } from "./javaHookEvent";
 import { javaSetValue } from "./javaSetValue";
 import { describeSetError, warnValueNotSet } from "../../shared/hook/setValue";
-import { CallCounts, DETACH_RELEASE_TIMEOUT_MS } from "../../shared/hook/retiredCalls";
-import { SetValue } from "../../shared/frookySettings";
+import type { CallCounts } from "../../shared/hook/retiredCalls";
+import { DETACH_RELEASE_TIMEOUT_MS } from "../../shared/hook/retiredCalls";
+import type { SetValue } from "../../shared/frookySettings";
 
 // frida-java-bridge resolves Class.isAssignableFrom() and Class.isInstance() lazily via Method.getGenericReturnType(),
 // which uses StringBuilder. Pre-resolve them before a ClassFactory's first hook to avoid infinite recursion when
@@ -112,7 +117,9 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
         laterHooks,
         subscribe: (handlers) => this.classResolver.watch(javaClass, classLoader, handlers),
       });
-      hookIndices.forEach((hookIndex, j) => (results[hookIndex] = resolutions[j]));
+      hookIndices.forEach((hookIndex, j) => {
+        results[hookIndex] = resolutions[j];
+      });
     }
     return results;
   }
@@ -245,7 +252,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     if (receiverClass) this.retiredReplacements.releaseWhenIdle(overload, () => receiverClass.$dispose());
   }
 
-  async prepareDetach(): Promise<void> {
+  override async prepareDetach(): Promise<void> {
     this.detaching = true;
     // Revert in LIFO order so shared ART trampolines unwind cleanly.
     for (const overload of [...this.hookedOverloads.values()].reverse()) {

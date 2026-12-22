@@ -1,7 +1,8 @@
 import { Decoder } from "../../shared/decoders/baseDecoder";
-import { DecodedValue } from "../../shared/decoders/decodedValue";
-import { countArg, DECODER_ARG_ROLES, DecoderArgValues, logDecodeFailure } from "../../shared/decoders/decoderArgs";
-import { DecoderSettings } from "../../shared/frookySettings";
+import type { DecodedValue } from "../../shared/decoders/decodedValue";
+import type { DecoderArgValues } from "../../shared/decoders/decoderArgs";
+import { countArg, DECODER_ARG_ROLES, logDecodeFailure } from "../../shared/decoders/decoderArgs";
+import type { DecoderSettings } from "../../shared/frookySettings";
 import { FUNDAMENTAL_TYPE_SIZES, parseNativeFridaType } from "./nativeFridaType";
 
 // Case-sensitive because `uchar` is `unsigned char`; `wchar_t` is excluded because it is UTF-32 on Android and iOS.
@@ -62,12 +63,7 @@ function sliceElementSize(type: string): number {
   return typeof fridaType === "object" && fridaType.depth === 1 && FUNDAMENTAL_TYPE_SIZES[fridaType.pointee] === 1 ? 1 : 2;
 }
 
-export function decodeUtf16String(
-  input: NativePointer,
-  settings: DecoderSettings,
-  args: DecoderArgValues | undefined,
-  elementSize = 2,
-): string | null {
+function decodeUtf16String(input: NativePointer, settings: DecoderSettings, args: DecoderArgValues | undefined, elementSize = 2): string | null {
   if (input.isNull()) return null;
   const start = input.add((countArg(args, "offset") ?? 0) * elementSize);
   const length = countArg(args, "length");
@@ -83,9 +79,9 @@ export function decodeUtf16String(
 
 export class NativeUtf16Decoder extends Decoder<NativePointer> {
   readonly decoderName = "NativeUtf16Decoder";
-  readonly sliceRoles = DECODER_ARG_ROLES;
-  readonly isTerminatedText = true;
-  readonly description =
+  override readonly sliceRoles = DECODER_ARG_ROLES;
+  override readonly isTerminatedText = true;
+  override readonly description =
     "Decodes a UTF-16 string, e.g. a `const jchar *` of JNI or a `UniChar *` of CoreFoundation, up to a 0 code unit or with a `slice` in code units, or in bytes for a `void *`.";
 
   public decode(value: NativePointer, args?: DecoderArgValues): DecodedValue {

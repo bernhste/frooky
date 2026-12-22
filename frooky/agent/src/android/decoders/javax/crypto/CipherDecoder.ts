@@ -1,6 +1,6 @@
 import type Java from "frida-java-bridge";
 import { Decoder } from "../../../../shared/decoders/baseDecoder";
-import { DecodedValue } from "../../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { inLocalFrame, JavaField, JavaMethod } from "../../../jni";
 import { chosenProviderName, ConstantNames } from "../../utils/cryptoEngines";
 import { bytesAsHex, stringOrNull } from "../../utils/javaReferences";
@@ -19,7 +19,7 @@ const opmodes = new ConstantNames(CIPHER, ["ENCRYPT_MODE", "DECRYPT_MODE", "WRAP
 // See cryptoEngines.ts for why only initialized ciphers show their provider, IV and block size.
 export class CipherDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "CipherDecoder";
-  readonly description =
+  override readonly description =
     "Decodes a `javax.crypto.Cipher`: transformation, and once initialized its mode, provider, IV (as hex) and block size, without choosing a provider.";
 
   decode(value: Java.Wrapper): DecodedValue {

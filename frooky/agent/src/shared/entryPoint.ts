@@ -1,12 +1,13 @@
 import { FrookyAgent } from "../FrookyAgent";
 import { DEFAULT_SETTING_LOG_LEVEL } from "./defaultValues";
-import { InputFrookyConfig } from "./frookyConfig";
-import { Hook } from "./hook/hook";
-import { HookKindDefinition } from "./hook/hookKind";
-import { LogLevel } from "./logger";
-import { Readiness, TargetPlatform } from "./platform";
-import { PlatformStackTrace } from "./platformStackTrace";
-import { runUserScript, UserScriptBridge } from "./userScript";
+import type { InputFrookyConfig } from "./frookyConfig";
+import type { Hook } from "./hook/hook";
+import type { HookKindDefinition } from "./hook/hookKind";
+import type { LogLevel } from "./logger";
+import type { Readiness, TargetPlatform } from "./platform";
+import type { PlatformStackTrace } from "./platformStackTrace";
+import type { UserScriptBridge } from "./userScript";
+import { runUserScript } from "./userScript";
 
 export type PlatformSpec = {
   platform: TargetPlatform;

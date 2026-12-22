@@ -36,7 +36,7 @@ type ScalarLayout = { kind: "scalar"; type: string; fridaType: string; size: num
 export type StructLayout = { kind: "struct"; name: string; size: number; align: number; fields: StructField[] };
 type ArrayLayout = { kind: "array"; size: number; align: number; element: ValueLayout; count: number };
 export type ValueLayout = ScalarLayout | StructLayout | ArrayLayout;
-export type StructField = { name?: string; offset: number; layout: ValueLayout };
+type StructField = { name?: string; offset: number; layout: ValueLayout };
 
 export type ObjcMethodSignature = {
   returnType: string;
@@ -177,7 +177,7 @@ function fridaTypeOf(layout: ValueLayout): NativeFunctionArgumentType {
   if (layout.kind === "scalar") return layout.fridaType as NativeFunctionArgumentType;
   const types =
     layout.kind === "struct" ? layout.fields.map((field) => fridaTypeOf(field.layout)) : new Array(layout.count).fill(fridaTypeOf(layout.element));
-  return types as unknown as NativeFunctionArgumentType;
+  return types;
 }
 
 const PASSED_BY_VALUE = /^[{([b]/;

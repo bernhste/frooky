@@ -208,6 +208,7 @@ class TestEventQueue:
         feed, buffer, release = self.start_blocked(backlog=10)
         feed.STOP_TIMEOUT_SECONDS = 0.05
         printer = feed._printer_thread
+        assert printer is not None
         for i in range(3):
             feed.event(event(f"e{i}"))
 

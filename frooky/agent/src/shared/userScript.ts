@@ -1,6 +1,6 @@
 export type UserScriptBridge = { module: string; global: string; value: unknown };
 
-export type UserScriptLogLevel = "info" | "debug" | "warning" | "error";
+type UserScriptLogLevel = "info" | "debug" | "warning" | "error";
 
 export type UserScriptMessage =
   { frooky: "userLog"; script: string; level: UserScriptLogLevel; text: string } | { frooky: "userSend"; script: string; payload: unknown };
@@ -26,7 +26,7 @@ function wrapBridgeModule(bridgeValue: unknown, globalName: string): unknown {
   if (!bridgeValue || (typeof bridgeValue !== "object" && typeof bridgeValue !== "function")) {
     return bridgeValue;
   }
-  const bridge = bridgeValue as object;
+  const bridge = bridgeValue;
   const functions = new Map<BridgeFunction, BridgeFunction>();
   const isSelf = (prop: string | symbol) => prop === "default" || prop === globalName;
   const valueOf = (prop: string | symbol): unknown => {

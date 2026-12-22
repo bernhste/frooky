@@ -1,6 +1,8 @@
-import { LoadedHookEntry } from "./configDiff";
-import { filteredCallCount, Hook, HookKind } from "./hook";
-import { AlsoHookedBy, configLabel, HookProgress, HookStatistic } from "./hookDescriptions";
+import type { LoadedHookEntry } from "./configDiff";
+import type { Hook, HookKind } from "./hook";
+import { filteredCallCount } from "./hook";
+import type { AlsoHookedBy, HookProgress, HookStatistic } from "./hookDescriptions";
+import { configLabel } from "./hookDescriptions";
 
 export class HookRegistry {
   private readonly configs = new Map<string, Map<string, LoadedHookEntry>>();

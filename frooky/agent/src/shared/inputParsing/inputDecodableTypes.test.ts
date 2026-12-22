@@ -1,6 +1,6 @@
 import { DEFAULT_DECODER_SETTINGS } from "../defaultValues";
 import { normalizeInputMethodReturn, normalizeInputParams, normalizeInputReturn } from "./inputDecodableTypes";
-import { InputParamSettings } from "./inputSettings";
+import type { InputParamSettings } from "./inputSettings";
 import { decoderArgsOf } from "../decoders/decoderArgs";
 
 describe("inputDecodableTypes", () => {

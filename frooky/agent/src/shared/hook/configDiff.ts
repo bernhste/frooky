@@ -1,7 +1,7 @@
 import { logger } from "../logger";
 import { stableStringify } from "../utils";
-import { Hook, HookKind } from "./hook";
-import { HookKindMeta } from "./hookKind";
+import type { Hook, HookKind } from "./hook";
+import type { HookKindMeta } from "./hookKind";
 
 export type LoadedHookEntry = {
   kind: HookKind;

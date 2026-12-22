@@ -1,8 +1,8 @@
-import { DecodedArgs, DecodedReturnValue } from "../../shared/decoders/decodedValue";
+import type { DecodedArgs, DecodedReturnValue } from "../../shared/decoders/decodedValue";
 import { HookEvent } from "../../shared/event/hookEvent";
 import { describeNativeTarget } from "../../shared/inputParsing/inputNativeHookCollection";
-import { HookStackTrace } from "../../shared/platformStackTrace";
-import { NativeHook } from "./nativeHook";
+import type { HookStackTrace } from "../../shared/platformStackTrace";
+import type { NativeHook } from "./nativeHook";
 
 export class NativeHookEvent extends HookEvent {
   declare protected readonly hook: NativeHook;

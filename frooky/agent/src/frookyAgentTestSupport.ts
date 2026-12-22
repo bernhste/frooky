@@ -1,17 +1,21 @@
 import { FrookyAgent } from "./FrookyAgent";
 import { nativeHookKind } from "./native/nativeHookKind";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "./shared/defaultValues";
-import { BaseEvent } from "./shared/event/baseEvent";
+import type { BaseEvent } from "./shared/event/baseEvent";
 import { HookEvent } from "./shared/event/hookEvent";
-import { InputFrookyConfig } from "./shared/frookyConfig";
-import { Hook } from "./shared/hook/hook";
-import { HookProgress } from "./shared/hook/hookDescriptions";
-import { defineHookKind, HookKindDefinition } from "./shared/hook/hookKind";
-import { HookManager } from "./shared/hook/hookManager";
-import { InputJavaHookCollection, isJavaHookCollection } from "./shared/inputParsing/inputJavaHookCollection";
-import { logger, LogLevel } from "./shared/logger";
-import { ImmediateReadiness, Readiness } from "./shared/platform";
-import { PlatformStackTrace } from "./shared/platformStackTrace";
+import type { InputFrookyConfig } from "./shared/frookyConfig";
+import type { Hook } from "./shared/hook/hook";
+import type { HookProgress } from "./shared/hook/hookDescriptions";
+import type { HookKindDefinition } from "./shared/hook/hookKind";
+import { defineHookKind } from "./shared/hook/hookKind";
+import type { HookManager } from "./shared/hook/hookManager";
+import type { InputJavaHookCollection } from "./shared/inputParsing/inputJavaHookCollection";
+import { isJavaHookCollection } from "./shared/inputParsing/inputJavaHookCollection";
+import type { LogLevel } from "./shared/logger";
+import { logger } from "./shared/logger";
+import type { Readiness } from "./shared/platform";
+import { ImmediateReadiness } from "./shared/platform";
+import type { PlatformStackTrace } from "./shared/platformStackTrace";
 
 export class TestEvent extends HookEvent {
   readonly type = "hook-test";

@@ -272,11 +272,7 @@ def _embedded_framework_binaries(app_bundle: Path) -> list[Path]:
     frameworks_dir = app_bundle / "Frameworks"
     if not frameworks_dir.is_dir():
         return []
-    binaries: list[Path] = []
-    for fw_dir in sorted(frameworks_dir.glob("*.framework")):
-        if fw_dir.is_dir() and (fw_dir / "Info.plist").is_file():
-            binaries.append(app_executable(fw_dir))
-    return binaries
+    return [app_executable(fw_dir) for fw_dir in sorted(frameworks_dir.glob("*.framework")) if fw_dir.is_dir() and (fw_dir / "Info.plist").is_file()]
 
 
 def sign_app(platform: str, app_bundle: Path, nested: list[Path], entitlements_path: Path | None, team_id: str | None) -> None:
@@ -484,7 +480,22 @@ def _fix_chained_fixups_seg_count(binary_path: Path) -> None:
     out = bytearray(data[:dataoff]) + new_blob + data[old_end:]
 
     struct.pack_into("<I", out, fixups_cmd_off + 12, len(new_blob))
-    linkedit_cmds = {0x80000033, 0x26, 0x29, 0x1D, 0x1E, 0x2B, 0x2E, 0x36}
+    _shift_linkedit_offsets(out, ncmds, old_end, delta)
+    binary_path.write_bytes(out)
+
+
+# The file offsets, per load command, of data in __LINKEDIT: LC_SYMTAB, LC_DYSYMTAB, LC_DYLD_INFO(_ONLY), and the
+# commands with a linkedit_data_command (code signature, function starts, exports trie and others).
+_LINKEDIT_OFFSET_FIELDS: dict[int, tuple[int, ...]] = {
+    0x02: (8, 16),
+    0x0B: (32, 40, 48, 56, 64, 72),
+    0x22: (8, 16, 24, 32, 40),
+    0x80000022: (8, 16, 24, 32, 40),
+    **dict.fromkeys((0x80000033, 0x26, 0x29, 0x1D, 0x1E, 0x2B, 0x2E, 0x36), (8,)),
+}
+
+
+def _shift_linkedit_offsets(out: bytearray, ncmds: int, old_end: int, delta: int) -> None:
     off = 32
     for _ in range(ncmds):
         cmd, cmdsize = struct.unpack_from("<II", out, off)
@@ -495,28 +506,11 @@ def _fix_chained_fixups_seg_count(binary_path: Path) -> None:
                 vmsize = (filesize + 0x3FFF) & ~0x3FFF
                 struct.pack_into("<Q", out, off + 32, vmsize)
                 struct.pack_into("<Q", out, off + 48, filesize)
-        elif cmd in linkedit_cmds:
-            doff = struct.unpack_from("<I", out, off + 8)[0]
-            if doff >= old_end:
-                struct.pack_into("<I", out, off + 8, doff + delta)
-        elif cmd == 0x02:
-            for field_off in (8, 16):
-                val = struct.unpack_from("<I", out, off + field_off)[0]
-                if val >= old_end:
-                    struct.pack_into("<I", out, off + field_off, val + delta)
-        elif cmd == 0x0B:
-            for field_off in (32, 40, 48, 56, 64, 72):
-                val = struct.unpack_from("<I", out, off + field_off)[0]
-                if val >= old_end:
-                    struct.pack_into("<I", out, off + field_off, val + delta)
-        elif cmd in (0x22, 0x80000022):
-            for field_off in (8, 16, 24, 32, 40):
-                val = struct.unpack_from("<I", out, off + field_off)[0]
-                if val >= old_end:
-                    struct.pack_into("<I", out, off + field_off, val + delta)
+        for field_off in _LINKEDIT_OFFSET_FIELDS.get(cmd, ()):
+            val = struct.unpack_from("<I", out, off + field_off)[0]
+            if val >= old_end:
+                struct.pack_into("<I", out, off + field_off, val + delta)
         off += cmdsize
-
-    binary_path.write_bytes(out)
 
 
 def finalize_app(

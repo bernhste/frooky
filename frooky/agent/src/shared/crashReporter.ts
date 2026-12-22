@@ -7,7 +7,7 @@ export interface CrashReport {
   hooks: string[];
 }
 
-export interface CrashFrame {
+interface CrashFrame {
   frame: string;
   hook?: string;
 }

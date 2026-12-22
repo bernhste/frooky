@@ -1,14 +1,14 @@
 import { Decoder } from "../../shared/decoders/baseDecoder";
-import { Decodable } from "../../shared/decoders/decodable";
-import { DecodedValue } from "../../shared/decoders/decodedValue";
-import { DecoderArgRole, DecoderArgValues } from "../../shared/decoders/decoderArgs";
+import type { Decodable } from "../../shared/decoders/decodable";
+import type { DecodedValue } from "../../shared/decoders/decodedValue";
+import type { DecoderArgRole, DecoderArgValues } from "../../shared/decoders/decoderArgs";
 
 // Decodes a value as its C type and shows the name it was declared with, e.g. `BOOL`, or `GLfloat` of `types`.
 export class NativeNamedTypeDecoder extends Decoder<NativePointer> {
   readonly decoderName: string;
-  readonly description: string | undefined;
-  readonly sliceRoles: readonly DecoderArgRole[];
-  readonly isTerminatedText: boolean;
+  override readonly description: string | undefined;
+  override readonly sliceRoles: readonly DecoderArgRole[];
+  override readonly isTerminatedText: boolean;
 
   constructor(
     decodable: Decodable,

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from typing import Callable, Optional
+from collections.abc import Callable
 
 
 def split_events(ndjson: str) -> list[str]:
@@ -9,7 +9,7 @@ def split_events(ndjson: str) -> list[str]:
     return [line for line in ndjson.split("\n") if line]
 
 
-def parse_event(line: str) -> Optional[dict]:
+def parse_event(line: str) -> dict | None:
     try:
         event = json.loads(line)
     except json.JSONDecodeError:

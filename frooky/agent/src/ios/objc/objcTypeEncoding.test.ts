@@ -1,4 +1,5 @@
-import { layoutFromEncoding, objcTypeNameFromEncoding, parseObjcMethodEncoding, StructLayout } from "./objcTypeEncoding";
+import type { StructLayout } from "./objcTypeEncoding";
+import { layoutFromEncoding, objcTypeNameFromEncoding, parseObjcMethodEncoding } from "./objcTypeEncoding";
 
 describe("objcTypeEncoding", () => {
   describe("parseObjcMethodEncoding()", () => {

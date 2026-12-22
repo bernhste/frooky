@@ -1,6 +1,6 @@
 import type Java from "frida-java-bridge";
 import { Decoder } from "../../../../../shared/decoders/baseDecoder";
-import { DecodedValue } from "../../../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../../../shared/decoders/decodedValue";
 import { logger } from "../../../../../shared/logger";
 import { inLocalFrame, JavaMethod } from "../../../../jni";
 import { decodeX509Certificate } from "../../../java/security/cert/X509CertificateDecoder";
@@ -28,7 +28,7 @@ function parseCertificate(bytes: NativePointer): NativePointer {
 
 export class PackageSignatureDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "PackageSignatureDecoder";
-  readonly description =
+  override readonly description =
     "Decodes an `android.content.pm.Signature` (an app signing certificate) like an X.509 certificate, with its SHA-256 fingerprint.";
 
   decode(value: Java.Wrapper): DecodedValue {

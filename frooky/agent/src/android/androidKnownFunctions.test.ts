@@ -1,6 +1,6 @@
-import { AgentContext } from "../shared/hook/agentContext";
+import type { AgentContext } from "../shared/hook/agentContext";
 import { NativeDecoderResolver } from "../native/decoders/nativeDecoderResolver";
-import { NativeHookEvent } from "../native/hook/nativeHookEvent";
+import type { NativeHookEvent } from "../native/hook/nativeHookEvent";
 import { NativeHookManager } from "../native/hook/nativeHookManager";
 import { knownDeclaration } from "../native/knownFunctions";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
@@ -79,7 +79,7 @@ describe("KNOWN_FUNCTIONS of Android", () => {
         write(writeEnd, Memory.allocUtf8String("frooky"), 6);
         read(readEnd, buffer, 64);
       },
-      ({ argsIn }) => (argsIn?.[0].value as { fd: number }).fd === readEnd,
+      ({ argsIn }) => (argsIn![0].value as { fd: number }).fd === readEnd,
     );
     const close = libcFunction("close", "int", ["int"]);
     close(readEnd);
@@ -150,7 +150,7 @@ describe("KNOWN_FUNCTIONS of Android", () => {
         length.writeU32(128);
         getsockname(fd, address, length);
       },
-      ({ argsIn }) => (argsIn?.[0].value as { fd: number }).fd === fd,
+      ({ argsIn }) => (argsIn![0].value as { fd: number }).fd === fd,
     );
     libcFunction("close", "int", ["int"])(fd);
     expect(event.argsOut?.map(({ name, value }) => [name, value])).toEqual([

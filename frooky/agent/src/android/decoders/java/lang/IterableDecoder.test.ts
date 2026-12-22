@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { DecodedValue } from "../../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { decodeWithItemBudget, MAX_ITEMS_PER_VALUE_MARKER, MAX_DEPTH_MARKER } from "../../../../shared/decoders/recursiveDecoder";
 import { DEFAULT_DECODER_SETTINGS } from "../../../../shared/defaultValues";
 import { JavaDecoderResolver } from "../../javaDecoderResolver";

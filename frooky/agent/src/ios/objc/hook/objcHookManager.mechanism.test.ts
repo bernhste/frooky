@@ -1,14 +1,15 @@
 import ObjC from "frida-objc-bridge";
-import { AgentContext } from "../../../shared/hook/agentContext";
+import type { AgentContext } from "../../../shared/hook/agentContext";
 import { moduleRegistry } from "../../../gum/moduleRegistry";
 import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
-import { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
+import type { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
 import { normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
 import { logger } from "../../../shared/logger";
 import { itWithCModule, untilHooked } from "../../../shared/testSupport";
-import { ObjcHook } from "./objcHook";
-import { ObjcHookEvent } from "./objcHookEvent";
-import { ObjcHookManager, ObjcHookOptions } from "./objcHookManager";
+import type { ObjcHook } from "./objcHook";
+import type { ObjcHookEvent } from "./objcHookEvent";
+import type { ObjcHookOptions } from "./objcHookManager";
+import { ObjcHookManager } from "./objcHookManager";
 import {
   CLASS_NAME,
   SWIZZLE,

@@ -1,4 +1,4 @@
-import { Hook } from "../shared/hook/hook";
+import type { Hook } from "../shared/hook/hook";
 import { canCompileCModule } from "../shared/testSupport";
 import { unrecordableHooks } from "./appImports";
 

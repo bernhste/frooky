@@ -1,15 +1,15 @@
 import type Java from "frida-java-bridge";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
-import { Decodable } from "../../../shared/decoders/decodable";
-import { DecodedValue } from "../../../shared/decoders/decodedValue";
-import { DecoderArgRole, DecoderArgValues } from "../../../shared/decoders/decoderArgs";
+import type { Decodable } from "../../../shared/decoders/decodable";
+import type { DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { DecoderArgRole, DecoderArgValues } from "../../../shared/decoders/decoderArgs";
 import { logger } from "../../../shared/logger";
 import { describeTypedValue } from "../../../shared/logTypeName";
 
 export class OverrideDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName: string;
-  readonly description: string | undefined;
-  readonly sliceRoles: readonly DecoderArgRole[];
+  override readonly description: string | undefined;
+  override readonly sliceRoles: readonly DecoderArgRole[];
 
   private readonly override: Decoder<Java.Wrapper>;
   private readonly fallback: Decoder<Java.Wrapper>;

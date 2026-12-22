@@ -1,24 +1,33 @@
 import { hookedAddresses } from "./gum/hookedAddresses";
-import { SelfTerminationReport, watchSelfTermination } from "./gum/selfTermination";
+import type { SelfTerminationReport } from "./gum/selfTermination";
+import { watchSelfTermination } from "./gum/selfTermination";
 import { setReadiness, watchLinker } from "./gum/unsafeContext";
-import { combineCrashHookLookups, CrashHookLookup, CrashReport, installCrashReporter } from "./shared/crashReporter";
+import type { CrashHookLookup, CrashReport } from "./shared/crashReporter";
+import { combineCrashHookLookups, installCrashReporter } from "./shared/crashReporter";
 import { DEFAULT_FROOKY_SETTINGS, DEFAULT_SETTING_LOG_LEVEL, PROGRESS_INTERVAL_MS } from "./shared/defaultValues";
-import { BaseEvent } from "./shared/event/baseEvent";
+import type { BaseEvent } from "./shared/event/baseEvent";
 import { EventSender } from "./shared/event/eventSender";
-import { HookEvent } from "./shared/event/hookEvent";
-import { InputFrookyConfig } from "./shared/frookyConfig";
+import type { HookEvent } from "./shared/event/hookEvent";
+import type { InputFrookyConfig } from "./shared/frookyConfig";
 import { mergeSettings } from "./shared/inputParsing/inputSettings";
-import { diffConfig, HookToResolve, LoadedHookEntry } from "./shared/hook/configDiff";
-import { countRecordedCall, Hook, HookKind } from "./shared/hook/hook";
-import { CheckedHook, describeConfig, describeLoad, HookProgress, HookStatistic, LoadSummary } from "./shared/hook/hookDescriptions";
-import { COLLECTION_KINDS, HookKindDefinition, normalizeKindHooks } from "./shared/hook/hookKind";
-import { HookManager, isWaiting, LaterHooks, Resolution } from "./shared/hook/hookManager";
+import type { HookToResolve, LoadedHookEntry } from "./shared/hook/configDiff";
+import { diffConfig } from "./shared/hook/configDiff";
+import type { Hook, HookKind } from "./shared/hook/hook";
+import { countRecordedCall } from "./shared/hook/hook";
+import type { CheckedHook, HookProgress, HookStatistic, LoadSummary } from "./shared/hook/hookDescriptions";
+import { describeConfig, describeLoad } from "./shared/hook/hookDescriptions";
+import type { HookKindDefinition } from "./shared/hook/hookKind";
+import { COLLECTION_KINDS, normalizeKindHooks } from "./shared/hook/hookKind";
+import type { HookManager, LaterHooks, Resolution } from "./shared/hook/hookManager";
+import { isWaiting } from "./shared/hook/hookManager";
 import { HookRegistry } from "./shared/hook/hookRegistry";
 import { setTimeoutOnJsThread } from "./shared/jsThread";
-import { logger, LogLevel } from "./shared/logger";
+import type { LogLevel } from "./shared/logger";
+import { logger } from "./shared/logger";
 import { setFridaTypesInLogs } from "./shared/logTypeName";
-import { ImmediateReadiness, platformDisplayName, Readiness, TargetPlatform } from "./shared/platform";
-import { PlatformStackTrace } from "./shared/platformStackTrace";
+import type { Readiness, TargetPlatform } from "./shared/platform";
+import { ImmediateReadiness, platformDisplayName } from "./shared/platform";
+import type { PlatformStackTrace } from "./shared/platformStackTrace";
 import { errorMessage, plural } from "./shared/utils";
 
 type LoadedHookKind = HookKindDefinition & { manager: HookManager<any, any, any> };
@@ -333,7 +342,7 @@ export class FrookyAgent {
     const lookedUp = resolutions.map((resolution, i): HookToResolve | undefined | Promise<HookToResolve | undefined> => {
       const hookToResolve = hooksToResolve[i];
       if (!(resolution instanceof Promise)) {
-        install(hookToResolve, resolution as Hook[] | null);
+        install(hookToResolve, resolution);
         return undefined;
       }
       return resolution.then(
@@ -355,6 +364,8 @@ export class FrookyAgent {
       );
     });
     markInitialized();
+    // Only some of them are promises.
+    // oxlint-disable-next-line typescript/await-thenable
     const allLookedUp = await Promise.all(lookedUp);
     markLookedUp();
     this.reportWaiting(allLookedUp.filter((hookToResolve) => hookToResolve !== undefined));

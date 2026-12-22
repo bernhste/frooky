@@ -1,7 +1,7 @@
 import { Decoder } from "../../shared/decoders/baseDecoder";
-import { Decodable } from "../../shared/decoders/decodable";
-import { DecodedValue } from "../../shared/decoders/decodedValue";
-import { FridaFundamentalType } from "./nativeFridaType";
+import type { Decodable } from "../../shared/decoders/decodable";
+import type { DecodedValue } from "../../shared/decoders/decodedValue";
+import type { FridaFundamentalType } from "./nativeFridaType";
 
 type FundamentalValueDecoder = (input: NativePointer) => null | number | boolean | string;
 
@@ -62,7 +62,7 @@ const valueDecoders: Record<FridaFundamentalType, FundamentalValueDecoder> = {
 
 export class NativeValueDecoder extends Decoder<NativePointer> {
   readonly decoderName = "NativeValueDecoder";
-  readonly description = "Decodes a native value passed by value (`int`, `long`, `float`, ...) as its declared type.";
+  override readonly description = "Decodes a native value passed by value (`int`, `long`, `float`, ...) as its declared type.";
 
   protected fridaType: FridaFundamentalType;
   cachedValueDecoder: FundamentalValueDecoder | null = null;

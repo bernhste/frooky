@@ -1,4 +1,5 @@
-import { NativeArgSlot, planArgSlots } from "../../gum/nativeFloatArgs";
+import type { NativeArgSlot } from "../../gum/nativeFloatArgs";
+import { planArgSlots } from "../../gum/nativeFloatArgs";
 import { parseNativeFridaType } from "../../native/decoders/nativeFridaType";
 import { importedCKindOf } from "../swift/swiftBridgeWorkarounds";
 
@@ -80,7 +81,7 @@ export function objcValueKind(type: string): ObjcValueKind {
 }
 
 // The C type whose size an argument has.
-export function argCType(type: string): string {
+function argCType(type: string): string {
   const valueKind = objcValueKind(type);
   return valueKind.kind === "c" ? valueKind.cType : "void *";
 }

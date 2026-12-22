@@ -1,8 +1,9 @@
 import Java from "frida-java-bridge";
 import { testCertificate } from "../src/android/decoders/java/security/cert/testCertificate";
 import { androidPlatform } from "../src/android/platform";
-import { InputSettings } from "../src/shared/inputParsing/inputSettings";
-import { BenchmarkCase, createBenchmarkExports, endToEndCases, PrepareCalls, runOnNewThread, RunOnThread, StressCase } from "./harness";
+import type { InputSettings } from "../src/shared/inputParsing/inputSettings";
+import type { BenchmarkCase, PrepareCalls, RunOnThread, StressCase } from "./harness";
+import { createBenchmarkExports, endToEndCases, runOnNewThread } from "./harness";
 import { nativeCases, nativeRequestCases } from "./nativeCases";
 import { javaStressCases, libcStressCases } from "./stressCases";
 

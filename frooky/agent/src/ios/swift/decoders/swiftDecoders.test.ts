@@ -1,7 +1,8 @@
 import ObjC from "frida-objc-bridge";
-import Swift, { SwiftObject } from "frida-swift-bridge";
+import type { SwiftObject } from "frida-swift-bridge";
+import Swift from "frida-swift-bridge";
 import { MAX_DEPTH_MARKER } from "../../../shared/decoders/recursiveDecoder";
-import { DecoderSettings } from "../../../shared/frookySettings";
+import type { DecoderSettings } from "../../../shared/frookySettings";
 import { addressHashCode } from "../../../shared/utils";
 import { decodeImportedCMemory, importedCKindOf } from "../swiftBridgeWorkarounds";
 import { qualifySwiftType, stripOptionalLayers, supportsCustomDecoderType, truncateUtf8String, utf8EncodeLimited } from "./swiftDecoders";

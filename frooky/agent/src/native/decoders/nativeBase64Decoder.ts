@@ -1,14 +1,15 @@
 import { Decoder } from "../../shared/decoders/baseDecoder";
-import { DecodedValue } from "../../shared/decoders/decodedValue";
-import { countArg, DECODER_ARG_ROLES, DecoderArgValues, logDecodeFailure } from "../../shared/decoders/decoderArgs";
+import type { DecodedValue } from "../../shared/decoders/decodedValue";
+import type { DecoderArgValues } from "../../shared/decoders/decoderArgs";
+import { countArg, DECODER_ARG_ROLES, logDecodeFailure } from "../../shared/decoders/decoderArgs";
 import { logger } from "../../shared/logger";
 import { base64ReadLimit, bytesToString, decodeBase64Value } from "../../shared/bytes";
 import { decodeNativeString, readBoundedString, readCString } from "./nativeStringDecoder";
 
 export class NativeBase64Decoder extends Decoder<NativePointer> {
   readonly decoderName = "NativeBase64Decoder";
-  readonly sliceRoles = DECODER_ARG_ROLES;
-  readonly description =
+  override readonly sliceRoles = DECODER_ARG_ROLES;
+  override readonly description =
     "Base64-decodes the string a pointer points to, as text if the bytes are printable text, otherwise as hex, up to `maxLength` bytes.";
 
   private warned = false;

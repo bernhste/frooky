@@ -1,5 +1,6 @@
 import ObjC from "frida-objc-bridge";
-import { ObjcMethodRef, subclassesOverriding } from "./objcSubclasses";
+import type { ObjcMethodRef } from "./objcSubclasses";
+import { subclassesOverriding } from "./objcSubclasses";
 
 describe("subclassesOverriding()", () => {
   it("finds the same subclasses for many methods at once as for each one", () => {

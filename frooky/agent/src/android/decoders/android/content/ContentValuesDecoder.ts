@@ -1,7 +1,7 @@
 import type Java from "frida-java-bridge";
 import { addEntry } from "../../../../shared/utils";
 import { RecursiveDecoder } from "../../../../shared/decoders/recursiveDecoder";
-import { DecodedValue } from "../../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { inLocalFrame, JavaMethod, readJavaString, RuntimeClassName, visitElements } from "../../../jni";
 import { javaTextOf, wrapReference } from "../../utils/javaReferences";
 import { formatJavaBytes } from "../../utils/javaValues";
@@ -11,7 +11,7 @@ const get = new JavaMethod("android.content.ContentValues", "get", "(Ljava/lang/
 
 export class ContentValuesDecoder extends RecursiveDecoder<Java.Wrapper> {
   readonly decoderName = "ContentValuesDecoder";
-  readonly description = "Decodes `android.content.ContentValues` into its column/value pairs, up to `maxItems` columns.";
+  override readonly description = "Decodes `android.content.ContentValues` into its column/value pairs, up to `maxItems` columns.";
 
   protected decodeRecursive(value: Java.Wrapper): DecodedValue {
     const result: Record<string, unknown> = {};

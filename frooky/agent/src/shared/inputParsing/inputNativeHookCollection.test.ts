@@ -1,13 +1,8 @@
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_FROOKY_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
 import { logger } from "../logger";
 import { normalizeInputParams, normalizeInputReturn } from "./inputDecodableTypes";
-import {
-  InputNativeHookCollection,
-  InputNativeHookDetails,
-  isNativeHookCollection,
-  normalizeModuleOffset,
-  normalizeNativeHook,
-} from "./inputNativeHookCollection";
+import type { InputNativeHookCollection, InputNativeHookDetails } from "./inputNativeHookCollection";
+import { isNativeHookCollection, normalizeModuleOffset, normalizeNativeHook } from "./inputNativeHookCollection";
 
 describe("inputNativeHookCollection", () => {
   describe("isNativeHookCollection()", () => {

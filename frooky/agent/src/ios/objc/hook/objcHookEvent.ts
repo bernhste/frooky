@@ -1,7 +1,7 @@
-import { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
 import { HookEvent } from "../../../shared/event/hookEvent";
-import { HookStackTrace } from "../../../shared/platformStackTrace";
-import { ObjcHook, ObjcMethodType } from "./objcHook";
+import type { HookStackTrace } from "../../../shared/platformStackTrace";
+import type { ObjcHook, ObjcMethodType } from "./objcHook";
 
 export class ObjcHookEvent extends HookEvent {
   declare protected readonly hook: ObjcHook;

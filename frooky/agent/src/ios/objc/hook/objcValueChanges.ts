@@ -1,9 +1,11 @@
-import { NativeArgSlot } from "../../../gum/nativeFloatArgs";
+import type { NativeArgSlot } from "../../../gum/nativeFloatArgs";
 import { describeSetError, SetNotSupported, warnValueNotSet } from "../../../shared/hook/setValue";
 import { logger } from "../../../shared/logger";
-import { ArgPlace } from "../objcStructs";
-import { describeObjcHook, ObjcHook } from "./objcHook";
-import { objcSetSource, ObjcSetSource } from "./objcSetValue";
+import type { ArgPlace } from "../objcStructs";
+import type { ObjcHook } from "./objcHook";
+import { describeObjcHook } from "./objcHook";
+import type { ObjcSetSource } from "./objcSetValue";
+import { objcSetSource } from "./objcSetValue";
 
 type ObjcSet = { paramIndex: number; place: NativeArgSlot; source: ObjcSetSource };
 export type ObjcChanges = { sets: ObjcSet[]; returnSet?: ObjcSetSource; changedParams: ReadonlySet<number> };

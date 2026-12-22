@@ -85,5 +85,3 @@ describe("ContentValuesDecoder", () => {
     expect(limitedDecoder.decode(values).value).toEqual({ text: "abc...", blob: "0x010203..." });
   });
 });
-
-export {};

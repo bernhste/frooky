@@ -1,7 +1,8 @@
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_FROOKY_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
-import { CallerFilter, DecoderSettings, FrookySettings } from "../frookySettings";
+import type { CallerFilter, DecoderSettings, FrookySettings } from "../frookySettings";
 import { normalizeInputParams } from "./inputDecodableTypes";
-import { InputJavaHookCollection, isJavaHookCollection, normalizeJavaHook } from "./inputJavaHookCollection";
+import type { InputJavaHookCollection } from "./inputJavaHookCollection";
+import { isJavaHookCollection, normalizeJavaHook } from "./inputJavaHookCollection";
 import { mergeSettings } from "./inputSettings";
 
 describe("inputJavaHookCollection", () => {
@@ -169,5 +170,3 @@ describe("inputJavaHookCollection", () => {
     });
   });
 });
-
-export {};

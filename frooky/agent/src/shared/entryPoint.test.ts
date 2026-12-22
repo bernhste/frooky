@@ -1,6 +1,7 @@
-import { createRpcExports, createStandalone, PlatformSpec } from "./entryPoint";
+import type { PlatformSpec } from "./entryPoint";
+import { createRpcExports, createStandalone } from "./entryPoint";
 import { ImmediateReadiness } from "./platform";
-import { PlatformStackTrace } from "./platformStackTrace";
+import type { PlatformStackTrace } from "./platformStackTrace";
 
 const fakeStackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
 
@@ -26,23 +27,23 @@ describe("createRpcExports()", () => {
       }),
     );
 
-    await expect(exports.loadUserScript!("test.js", "")).rejects.toThrow("wrong platform");
-    expect(() => exports.initFrookyAgent!("none")).toThrow("wrong platform");
+    await expect(exports.loadUserScript("test.js", "")).rejects.toThrow("wrong platform");
+    expect(() => exports.initFrookyAgent("none")).toThrow("wrong platform");
   });
 
   it("rejects calls before initFrookyAgent() and rejects double initialization", async () => {
     const exports = createRpcExports(makeSpec());
     try {
-      expect(() => exports.loadFrookyConfigs!([])).toThrow("frookyAgent is not initialized");
-      expect(() => exports.hookStatistics!()).toThrow("frookyAgent is not initialized");
-      expect(exports.prepareDetach!()).toBeUndefined();
+      expect(() => exports.loadFrookyConfigs([])).toThrow("frookyAgent is not initialized");
+      expect(() => exports.hookStatistics()).toThrow("frookyAgent is not initialized");
+      expect(exports.prepareDetach()).toBeUndefined();
 
-      exports.initFrookyAgent!("none");
-      expect(() => exports.initFrookyAgent!("none")).toThrow("frookyAgent is already initialized");
-      await exports.loadFrookyConfigs!([]);
-      expect(exports.hookStatistics!()).toEqual([]);
+      exports.initFrookyAgent("none");
+      expect(() => exports.initFrookyAgent("none")).toThrow("frookyAgent is already initialized");
+      await exports.loadFrookyConfigs([]);
+      expect(exports.hookStatistics()).toEqual([]);
     } finally {
-      await exports.prepareDetach!();
+      await exports.prepareDetach();
     }
   });
 
@@ -60,7 +61,7 @@ describe("createRpcExports()", () => {
       }),
     );
 
-    await exports.loadUserScript!("user.js", 'FakeBridge.record("global"); require("fake-bridge").record("require");');
+    await exports.loadUserScript("user.js", 'FakeBridge.record("global"); require("fake-bridge").record("require");');
 
     expect(sources).toHaveLength(1);
     expect(recorded).toEqual(["global", "require"]);

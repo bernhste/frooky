@@ -5,12 +5,12 @@ import select
 import socket
 import threading
 import time
-from typing import Any, Callable, TypeVar
+from collections.abc import Callable
+from typing import Any
 
 from _device import Device, parse_host_port
 from _ios_host_discovery import GADGET_DEFAULT_PORT
 
-T = TypeVar("T")
 # Seconds to wait for Gadget TCP port after Appium launches the app.
 GADGET_PORT_TIMEOUT = 30
 FRIDA_PROBE_TIMEOUT = 3.0
@@ -62,7 +62,7 @@ def _probe_frida_websocket(address: str, default_port: int = GADGET_DEFAULT_PORT
             return "closed"
 
 
-def _run_frida_with_timeout(timeout: float, fn: Callable[[], T], *, remote_address: str | None = None) -> T:
+def _run_frida_with_timeout[T](timeout: float, fn: Callable[[], T], *, remote_address: str | None = None) -> T:
     import frida
 
     cancellable = frida.Cancellable()

@@ -1,4 +1,4 @@
-import { CallerFilter, CallerFilterCondition } from "../frookySettings";
+import type { CallerFilter, CallerFilterCondition } from "../frookySettings";
 
 /**
  * A Java type as written in Java, with or without the package of a class, e.g. `int`, `String`, `java.lang.String`,

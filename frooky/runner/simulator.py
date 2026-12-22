@@ -6,7 +6,7 @@ import re
 import shutil
 import subprocess
 import time
-from typing import Callable, Optional
+from collections.abc import Callable
 
 import frida
 
@@ -35,7 +35,7 @@ def is_simulator_process(device: frida.Device, pid: int) -> bool:
     return any(_SIMULATOR_DATA in str(process.parameters.get("path", "")) for process in processes)
 
 
-def _simctl(*args: str, timeout: float = 60) -> Optional[str]:
+def _simctl(*args: str, timeout: float = 60) -> str | None:
     xcrun = shutil.which("xcrun")
     if xcrun is None:
         return None
@@ -73,7 +73,7 @@ def attach(
     pid: int,
     timeout: float = _ATTACH_RETRY_TIMEOUT,
     delay: float = _ATTACH_RETRY_DELAY,
-    log: Optional[Callable[[str], None]] = None,
+    log: Callable[[str], None] | None = None,
 ) -> frida.Session:
     deadline = time.monotonic() + timeout
     crashes = 0
@@ -93,7 +93,7 @@ def attach(
         return session
 
 
-def find_running_app(bundle_id: str) -> Optional[int]:
+def find_running_app(bundle_id: str) -> int | None:
     output = _simctl("spawn", "booted", "launchctl", "list")
     for line in (output or "").splitlines():
         # Example line: "12345  0  UIKitApplication:org.example.app[1a2b][rb-legacy]".

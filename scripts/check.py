@@ -97,6 +97,7 @@ CHECKS = (
     Check("pyright", "Python types of frooky/ and scripts/", command("uv", "run", "pyright")),
     Check("unit", "host unit tests", command("uv", "run", "pytest", "tests/host/unit", "-q")),
     Check("typecheck", "TypeScript types of the agent, its tests and scripts", command("npm", "run", "--silent", "typecheck", cwd=AGENT_DIR)),
+    Check("oxlint", "TypeScript lint of the agent, its tests and scripts", command("npm", "run", "--silent", "lint", cwd=AGENT_DIR)),
     Check("prettier", "formatting of TypeScript, JavaScript, JSON and Markdown", command("npm", "run", "--silent", "format:check", cwd=AGENT_DIR)),
     Check("markdownlint", "Markdown lint", command("npm", "run", "--silent", "lint:md", cwd=AGENT_DIR)),
     Check("docs", "links and tables of contents of the Markdown files", command(sys.executable, ".agents/skills/write-docs/check_docs.py")),

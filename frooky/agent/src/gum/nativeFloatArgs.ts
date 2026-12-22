@@ -1,4 +1,4 @@
-import { Param } from "../shared/decoders/decodable";
+import type { Param } from "../shared/decoders/decodable";
 import { cTypeOf, FUNDAMENTAL_TYPE_SIZES, parseNativeFridaType } from "../native/decoders/nativeFridaType";
 
 interface FloatArgSlot {

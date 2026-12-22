@@ -6,8 +6,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 
-from _benchmark import App, measure_devices, run_cases  # noqa: E402
-from _device import Device  # noqa: E402
+from _benchmark import App, measure_devices, run_cases
+from _device import Device
 
 
 def test_the_output_file_has_each_device_as_soon_as_it_is_done(tmp_path):

@@ -8,7 +8,8 @@ import re
 import time
 import urllib.parse
 import urllib.request
-from typing import TYPE_CHECKING, Iterable
+from collections.abc import Iterable
+from typing import TYPE_CHECKING
 
 from _device import Device, package_id, target_apps, with_port
 from _frida_gadget import GADGET_PORT_TIMEOUT, frida_gadget_bundle_id, wait_for_frida_gadget, wait_for_tcp_closed

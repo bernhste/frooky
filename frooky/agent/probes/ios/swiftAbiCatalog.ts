@@ -69,12 +69,12 @@ function sizedInt(type: string, value: number, size: 1 | 2 | 4): Value {
 
 // "frooky" as Data: up to 14 bytes, Data keeps them in its own words
 function dataFrooky(type = "Data"): Value {
-  return { type, parts: [{ name: '"frooky" bytes', offset: 0, size: 6, bits: hexOf([..."frooky"].map((char) => char.charCodeAt(0))) }] };
+  return { type, parts: [{ name: '"frooky" bytes', offset: 0, size: 6, bits: hexOf(Array.from("frooky", (char) => char.charCodeAt(0))) }] };
 }
 
 function smallStringWords(text: string): [string, string] {
   const bytes = new Array<number>(16).fill(0);
-  [...text].forEach((char, i) => (bytes[i] = char.charCodeAt(0)));
+  Array.from(text).forEach((char, i) => (bytes[i] = char.charCodeAt(0)));
   bytes[15] = 0xe0 + text.length;
   return [hexOf(bytes.slice(0, 8)), hexOf(bytes.slice(8))];
 }

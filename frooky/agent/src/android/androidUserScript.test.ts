@@ -1,4 +1,5 @@
-import { runUserScript, UserScriptMessage } from "../shared/userScript";
+import type { UserScriptMessage } from "../shared/userScript";
+import { runUserScript } from "../shared/userScript";
 import { androidPlatform } from "./platform";
 
 describe("runUserScript() with the Java bridge", () => {

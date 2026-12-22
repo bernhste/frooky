@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { DecodedValue } from "../../../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../../../shared/decoders/decodedValue";
 import { MAX_DEPTH_MARKER } from "../../../../../shared/decoders/recursiveDecoder";
 import { DEFAULT_DECODER_SETTINGS } from "../../../../../shared/defaultValues";
 import { ClipDataDecoder } from "./ClipDataDecoder";
@@ -109,5 +109,3 @@ describe("ClipDataDecoder", () => {
     expect(result.value.items[0].value.intent).toBe(MAX_DEPTH_MARKER);
   });
 });
-
-export {};

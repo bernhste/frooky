@@ -2,7 +2,7 @@ import { DEFAULT_HOOK_SETTINGS, SELF_TERMINATION_RECEIPT_TIMEOUT_MS } from "../s
 import { isJsThread, runOnJsThread } from "../shared/jsThread";
 import { logger } from "../shared/logger";
 import { CURRENT_PLATFORM } from "../shared/platform";
-import { HookStackTrace, PlatformStackTrace } from "../shared/platformStackTrace";
+import type { HookStackTrace, PlatformStackTrace } from "../shared/platformStackTrace";
 import { formatNativeFrame } from "./nativeStackTrace";
 import { detectUnsafeContext, findLibcFunction } from "./unsafeContext";
 
@@ -129,7 +129,7 @@ function libcTerminators(): Terminator[] {
 }
 
 // Thread.backtrace() needs Frida's CpuContext, which a CModule listener can't pass on.
-export function framePointerFrames(returnAddress: NativePointer, fp: NativePointer): NativePointer[] {
+function framePointerFrames(returnAddress: NativePointer, fp: NativePointer): NativePointer[] {
   const frames = [returnAddress.strip()];
   let current = fp;
   try {
@@ -291,7 +291,7 @@ function watchInNativeCode({ deliver, terminators, receiptTimeoutMs, reportCall 
       data.add(24).writeU32(SIGNAL_MASK);
       retained.push(data);
       try {
-        listeners.push(Interceptor.attach(address, { onEnter: cm.on_enter as any }, data));
+        listeners.push(Interceptor.attach(address, { onEnter: cm.on_enter }, data));
       } catch (e) {
         logger.debug(`Can't watch ${name}() for the app ending itself: ${e}`);
       }

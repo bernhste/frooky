@@ -1,10 +1,10 @@
 import { NativeDecoderResolver } from "../../../native/decoders/nativeDecoderResolver";
 import { NativeFallbackDecoder } from "../../../native/decoders/nativeFallbackDecoder";
 import { NativeNamedTypeDecoder } from "../../../native/decoders/nativeNamedTypeDecoder";
-import { Decoder } from "../../../shared/decoders/baseDecoder";
-import { Decodable } from "../../../shared/decoders/decodable";
-import { DecoderResolver } from "../../../shared/decoders/decoderResolver";
-import { ObjcDecoderName } from "../../../shared/frookySettings";
+import type { Decoder } from "../../../shared/decoders/baseDecoder";
+import type { Decodable } from "../../../shared/decoders/decodable";
+import type { DecoderResolver } from "../../../shared/decoders/decoderResolver";
+import type { ObjcDecoderName } from "../../../shared/frookySettings";
 import { objcValueKind } from "../objcTypes";
 import {
   ObjcBase64Decoder,

@@ -7,7 +7,7 @@ import re
 from functools import cache
 from importlib.resources import files
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import frida
 import yaml
@@ -189,7 +189,7 @@ class _NamedText(io.StringIO):
 
 
 def parse_hook_config(hook_path: Path) -> Any:
-    with open(hook_path, "r", encoding="utf-8") as f:
+    with open(hook_path, encoding="utf-8") as f:
         text = f.read(MAX_HOOK_FILE_CHARS + 1)
     if len(text) > MAX_HOOK_FILE_CHARS:
         raise ValueError(f"larger than {MAX_HOOK_FILE_CHARS // (1024 * 1024)} MiB")
@@ -219,7 +219,7 @@ def load_user_scripts(
     script_paths: list[Path],
     feed: Feed,
     platform: str,
-    runtime: Optional[str] = None,
+    runtime: str | None = None,
 ) -> list[frida.Script]:
     """Load -l user scripts before agent init; scripts using an agent bridge run inside the agent.
 

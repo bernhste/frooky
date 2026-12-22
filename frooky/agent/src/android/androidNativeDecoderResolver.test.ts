@@ -2,7 +2,7 @@ import Java from "frida-java-bridge";
 import { DEFAULT_DECODER_SETTINGS } from "../shared/defaultValues";
 import { formatHashCode } from "../shared/utils";
 import { AndroidNativeDecoderResolver } from "./androidNativeDecoderResolver";
-import { JniEnv } from "./jni";
+import type { JniEnv } from "./jni";
 
 const decoderFor = (type: string, decoder?: "hashCode") =>
   AndroidNativeDecoderResolver.resolveDecoder({ type, name: "thiz", settings: { ...DEFAULT_DECODER_SETTINGS, decoder } });
@@ -73,5 +73,3 @@ describe("AndroidNativeDecoderResolver", () => {
     expect(decoderFor("jobject").decode(value.$h).value).toBe(value.$h.toString());
   });
 });
-
-export {};

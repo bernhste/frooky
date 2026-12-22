@@ -1,7 +1,7 @@
-import { AgentContext } from "../../shared/hook/agentContext";
+import type { AgentContext } from "../../shared/hook/agentContext";
 import { DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
 import { logger } from "../../shared/logger";
-import { NativeHook } from "./nativeHook";
+import type { NativeHook } from "./nativeHook";
 import { NativeHookManager } from "./nativeHookManager";
 import { compileNamePattern } from "../../shared/namePattern";
 import { itOnAndroid, itOnIos, LIBC, onAndroid, waitUntil } from "../../shared/testSupport";

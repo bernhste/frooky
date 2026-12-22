@@ -1,12 +1,12 @@
 import type Java from "frida-java-bridge";
-import { DecodedValue } from "../../../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../../../shared/decoders/decodedValue";
 import { RecursiveDecoder } from "../../../../../shared/decoders/recursiveDecoder";
-import { DecoderSettings } from "../../../../../shared/frookySettings";
+import type { DecoderSettings } from "../../../../../shared/frookySettings";
 import { decodeGetterValues } from "../../../utils/decodeGetterValues";
 
 export class CryptoObjectDecoder extends RecursiveDecoder<Java.Wrapper> {
   readonly decoderName = "CryptoObjectDecoder";
-  readonly description = "Decodes a `BiometricPrompt.CryptoObject`: the Cipher, Signature or Mac it wraps.";
+  override readonly description = "Decodes a `BiometricPrompt.CryptoObject`: the Cipher, Signature or Mac it wraps.";
 
   protected decodeRecursive(value: Java.Wrapper, childSettings: DecoderSettings): DecodedValue {
     return {

@@ -1,8 +1,8 @@
 import { NativeDecoderResolver } from "../native/decoders/nativeDecoderResolver";
 import { Decoder } from "../shared/decoders/baseDecoder";
-import { Decodable } from "../shared/decoders/decodable";
-import { DecodedValue } from "../shared/decoders/decodedValue";
-import { DecoderResolver } from "../shared/decoders/decoderResolver";
+import type { Decodable } from "../shared/decoders/decodable";
+import type { DecodedValue } from "../shared/decoders/decodedValue";
+import type { DecoderResolver } from "../shared/decoders/decoderResolver";
 import { ObjcDecoderResolver } from "./objc/decoders/objcDecoderResolver";
 import { isTaggedPointer } from "./objc/decoders/objcObjectDecoder";
 
@@ -25,7 +25,7 @@ function isObject(address: NativePointer): boolean {
 // Core Foundation objects are Objective-C objects at runtime, e.g. a CFDictionaryRef is an NSDictionary.
 class CoreFoundationDecoder extends Decoder<NativePointer> {
   readonly decoderName: string;
-  readonly description: string | undefined;
+  override readonly description: string | undefined;
 
   constructor(
     decodable: Decodable,

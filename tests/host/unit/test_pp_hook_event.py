@@ -1,4 +1,5 @@
 import time
+from collections.abc import Iterable
 
 from rich.text import Text
 
@@ -90,7 +91,7 @@ class TestFormatHookEvent:
 
         out = "\n".join(_plain(format_hook_event(hook)))
         assert "java (static)" in out
-        assert _local_time("2026-01-01T00:00:00Z") in out
+        assert str(_local_time("2026-01-01T00:00:00Z")) in out
         assert "com.example.Foo" in out
         assert "bar(String x)" in out
         assert "'hi'" in out
@@ -652,7 +653,7 @@ def _style_of(line: Text, text: str) -> str | None:
     return styles[-1] if styles else None
 
 
-def _line_with(text: Text | list[Text], part: str) -> Text:
+def _line_with(text: Text | Iterable[Text], part: str) -> Text:
     lines = text.split() if isinstance(text, Text) else text
     return next(line for line in lines if part in line.plain)
 

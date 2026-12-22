@@ -1,5 +1,4 @@
 import Java from "frida-java-bridge";
-import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { MAX_DEPTH_MARKER } from "../../../shared/decoders/recursiveDecoder";
 import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import { ArrayDecoder } from "./ArrayDecoder";

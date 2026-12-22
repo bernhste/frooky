@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { DecodedValue } from "../../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { DEFAULT_DECODER_SETTINGS } from "../../../../shared/defaultValues";
 import { registerTestClass } from "../../utils/registerTestClass";
 import { AndroidXCryptoObjectDecoder } from "./AndroidXCryptoObjectDecoder";
@@ -35,7 +35,7 @@ describe("AndroidXCryptoObjectDecoder", () => {
     const properties = decoder.decode(fakeCryptoObject(cipher)).value as DecodedValue[];
 
     const cipherProp = properties.find((property) => property.name === "cipher");
-    expect((cipherProp?.value as Record<string, unknown>).algorithm).toBe("AES/GCM/NoPadding");
+    expect((cipherProp!.value as Record<string, unknown>).algorithm).toBe("AES/GCM/NoPadding");
     expect(properties.find((property) => property.name === "signature")).toEqual({ type: "java.security.Signature", name: "signature", value: null });
     expect(properties.find((property) => property.name === "mac")).toEqual({ type: "javax.crypto.Mac", name: "mac", value: null });
   });

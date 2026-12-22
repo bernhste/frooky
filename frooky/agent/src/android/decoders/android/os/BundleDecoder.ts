@@ -1,8 +1,8 @@
 import type Java from "frida-java-bridge";
 import { addEntry } from "../../../../shared/utils";
 import { childSettings, expansionLimit, RecursiveDecoder } from "../../../../shared/decoders/recursiveDecoder";
-import { DecodedValue } from "../../../../shared/decoders/decodedValue";
-import { DecoderSettings } from "../../../../shared/frookySettings";
+import type { DecodedValue } from "../../../../shared/decoders/decodedValue";
+import type { DecoderSettings } from "../../../../shared/frookySettings";
 import { decodePrimitiveArray } from "../../builtin/ArrayDecoder";
 import { ReferenceTypeDecoder } from "../../builtin/ReferenceTypeDecoder";
 import { JavaDecoderResolver } from "../../javaDecoderResolver";
@@ -40,7 +40,8 @@ const BOXED_TYPES: Record<string, Boxed> = {
 
 export class BundleDecoder extends RecursiveDecoder<Java.Wrapper> {
   readonly decoderName = "BundleDecoder";
-  readonly description = "Decodes an `android.os.Bundle` or `PersistableBundle` into its key/value pairs, including typed arrays and nested bundles.";
+  override readonly description =
+    "Decodes an `android.os.Bundle` or `PersistableBundle` into its key/value pairs, including typed arrays and nested bundles.";
 
   private readonly runtimeClassName = new RuntimeClassName();
 

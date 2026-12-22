@@ -1,6 +1,6 @@
 import type Java from "frida-java-bridge";
 import { Decoder } from "../../../../../shared/decoders/baseDecoder";
-import { DecodedValue } from "../../../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../../../shared/decoders/decodedValue";
 import { inLocalFrame, JavaMethod } from "../../../../jni";
 import { bytesAsSha256, keyAlgorithm, stringOrNull } from "../../../utils/javaReferences";
 import { decodeFields } from "../../../utils/javaValues";
@@ -12,7 +12,8 @@ const getEncoded = new JavaMethod(CERTIFICATE, "getEncoded", "()[B");
 
 export class CertificateDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "CertificateDecoder";
-  readonly description = "Decodes a `java.security.cert.Certificate` that is not X.509: its type, public key algorithm and SHA-256 fingerprint.";
+  override readonly description =
+    "Decodes a `java.security.cert.Certificate` that is not X.509: its type, public key algorithm and SHA-256 fingerprint.";
 
   decode(value: Java.Wrapper): DecodedValue {
     if (value == null) return { type: this.type, name: this.name, value: null };

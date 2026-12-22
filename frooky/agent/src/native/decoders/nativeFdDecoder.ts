@@ -1,5 +1,5 @@
 import { Decoder } from "../../shared/decoders/baseDecoder";
-import { DecodedValue } from "../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../shared/decoders/decodedValue";
 import { logger } from "../../shared/logger";
 import { bytesToString } from "../../shared/bytes";
 import { decodeConstant } from "../../shared/decoders/constantNames";
@@ -145,7 +145,7 @@ function socketAddress(get: SocketFunction, fd: number, p: FdPlatform): { family
   return { family: actualLength >= 2 ? p.readFamily(address) : 0, address: formatSockaddr(address, actualLength) };
 }
 
-export type DecodedFd = {
+type DecodedFd = {
   fd: number;
   path: string | null;
   family?: string | number;
@@ -154,7 +154,7 @@ export type DecodedFd = {
   peer?: string | number | null;
 };
 
-export function decodeFd(fd: number): DecodedFd {
+function decodeFd(fd: number): DecodedFd {
   if (fd < 0) return { fd, path: null };
   const p = fdPlatform(Process.platform);
   const decoded: DecodedFd = { fd, path: p.readPath(fd) };
@@ -182,7 +182,7 @@ export function decodeFd(fd: number): DecodedFd {
 
 export class NativeFdDecoder extends Decoder<NativePointer> {
   readonly decoderName = "NativeFdDecoder";
-  readonly description =
+  override readonly description =
     "Decodes an `int` file descriptor to the file, socket or pipe it refers to, and for a socket its family, type, local and peer address.";
 
   public decode(value: NativePointer): DecodedValue {

@@ -320,5 +320,3 @@ describeWithCModule("NativeFilteredListener", () => {
     expect(cpuContextAt(Memory.alloc(Process.pageSize))).toBeUndefined();
   });
 });
-
-export {};

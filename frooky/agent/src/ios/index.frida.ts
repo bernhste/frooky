@@ -1,5 +1,5 @@
 import { createStandalone } from "../shared/entryPoint";
-import { InputFrookyConfig } from "../shared/frookyConfig";
+import type { InputFrookyConfig } from "../shared/frookyConfig";
 import { iosPlatform } from "./platform";
 
 //%%% REPLACE START

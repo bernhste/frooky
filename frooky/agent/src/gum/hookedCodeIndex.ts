@@ -1,5 +1,5 @@
-import { CrashHookLookup } from "../shared/crashReporter";
-import { HookKind } from "../shared/hook/hook";
+import type { CrashHookLookup } from "../shared/crashReporter";
+import type { HookKind } from "../shared/hook/hook";
 import { hookedAddresses } from "./hookedAddresses";
 import { moduleRegistry } from "./moduleRegistry";
 

@@ -101,5 +101,3 @@ describe("javaMethods", () => {
     expect(ofIntent).not.toContain("sourcePackage");
   });
 });
-
-export {};

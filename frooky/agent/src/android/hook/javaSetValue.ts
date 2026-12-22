@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { SetValue } from "../../shared/frookySettings";
+import type { SetValue } from "../../shared/frookySettings";
 import { isSetBytes, isSetMap, isSetNumber, setBytes, setInteger, setNotSupported, setNumber, wholeNumber } from "../../shared/hook/setValue";
 import { previewValue } from "../../shared/utils";
 

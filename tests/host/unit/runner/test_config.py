@@ -2,6 +2,7 @@ import json
 import re
 import textwrap
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -274,7 +275,7 @@ class TestLoadHookConfigs:
 
         bad = tmp_path / "broken.yaml"
         bad.write_text("unknownKey: 1\nhookCollections: []\n")
-        with pytest.raises(ValueError, match="Invalid hook file broken.yaml.*unknownKey"):
+        with pytest.raises(ValueError, match=r"Invalid hook file broken\.yaml.*unknownKey"):
             load_hook_config(bad)
 
 
@@ -319,7 +320,7 @@ class TestCompileUserScript:
         ts_file = tmp_path / "broken.ts"
         ts_file.write_text("const x = ;")
 
-        with pytest.raises(ValueError, match="Failed to compile broken.ts"):
+        with pytest.raises(ValueError, match=r"Failed to compile broken\.ts"):
             compile_user_script(ts_file)
 
 
@@ -434,7 +435,7 @@ class TestLoadUserScripts:
         agent = MagicMock()
         agent.exports_sync.load_user_script.side_effect = Exception("ReferenceError: foo is not defined")
 
-        with pytest.raises(RuntimeError, match="Failed to load unlock.js: ReferenceError: foo is not defined"):
+        with pytest.raises(RuntimeError, match=r"Failed to load unlock\.js: ReferenceError: foo is not defined"):
             load_user_scripts(MagicMock(), agent, [script_path], MagicMock(), "android")
 
     @pytest.mark.parametrize(
@@ -569,7 +570,8 @@ class TestForms:
         assert str(error.value) == f"hookCollections[0].hooks[0].params[0][2].{message}"
 
     def test_shows_the_condition_of_a_caller_filter_at_every_level(self):
-        for level in ({"hookCollections": []}, {"hookCollections": [{**self.NATIVE, "hooks": ["f"]}]}):
+        levels: list[dict[str, Any]] = [{"hookCollections": []}, {"hookCollections": [{**self.NATIVE, "hooks": ["f"]}]}]
+        for level in levels:
             target = level["hookCollections"][0] if level["hookCollections"] else level
             target["settings"] = {"callerFilter": "libapp.so"}
             with pytest.raises(ValueError, match=r"settings.callerFilter: 'callerFilter' needs a condition, e.g. callerFilter: \{ equals: libapp.so \}"):

@@ -1,6 +1,6 @@
 import Java from "frida-java-bridge";
 import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
-import { DecoderSettings } from "../../../shared/frookySettings";
+import type { DecoderSettings } from "../../../shared/frookySettings";
 import { ByteArrayDecoder } from "./ByteArrayDecoder";
 
 const makeDecoder = (settings: Partial<DecoderSettings> = {}, name?: string) =>

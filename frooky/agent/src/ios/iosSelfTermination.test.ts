@@ -1,4 +1,5 @@
-import { SelfTerminationReport, watchSelfTermination } from "../gum/selfTermination";
+import type { SelfTerminationReport } from "../gum/selfTermination";
+import { watchSelfTermination } from "../gum/selfTermination";
 import { waitUntil } from "../shared/testSupport";
 import { IosStackTrace } from "./iosStackTrace";
 import { findTypeMethods } from "./swift/swiftMethodSymbols";

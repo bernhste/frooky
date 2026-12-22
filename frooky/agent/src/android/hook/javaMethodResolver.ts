@@ -1,8 +1,8 @@
 import Java from "frida-java-bridge";
-import { Param, RetType } from "../../shared/decoders/decodable";
-import { BaseDecoderSettings, DecoderSettings } from "../../shared/frookySettings";
-import { MethodType } from "../../shared/hook/hook";
-import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
+import type { Param, RetType } from "../../shared/decoders/decodable";
+import type { BaseDecoderSettings, DecoderSettings } from "../../shared/frookySettings";
+import type { MethodType } from "../../shared/hook/hook";
+import type { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { paramNameHint } from "../../shared/inputParsing/inputDecodableTypes";
 import { isPrimitiveTypeName, isSameTypeName, isTypeNameWithoutPackage } from "../../shared/inputParsing/inputJavaNames";
 import { logger } from "../../shared/logger";
@@ -11,7 +11,7 @@ import { compileNamePattern } from "../../shared/namePattern";
 import { errorMessage } from "../../shared/utils";
 import { classFactoryOf } from "../javaClassFactories";
 import { findBlockedMethod, warnBlockedMethod } from "./javaBlockedMethods";
-import { JavaHook } from "./javaHook";
+import type { JavaHook } from "./javaHook";
 
 export function resolveMethodHooks(javaClasses: Java.Wrapper[], declaration: JavaHookDeclaration): JavaHook[] | null {
   const pattern = declaration.method.includes("*") ? compileNamePattern(declaration.method) : undefined;

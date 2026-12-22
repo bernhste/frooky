@@ -1,6 +1,6 @@
-import { DecoderArgValues } from "../../shared/decoders/decoderArgs";
+import type { DecoderArgValues } from "../../shared/decoders/decoderArgs";
 import { DEFAULT_DECODER_SETTINGS } from "../../shared/defaultValues";
-import { DecoderSettings } from "../../shared/frookySettings";
+import type { DecoderSettings } from "../../shared/frookySettings";
 import { logger } from "../../shared/logger";
 import { NativeStringDecoder } from "./nativeStringDecoder";
 
@@ -160,5 +160,3 @@ describe("NativeStringDecoder", () => {
     });
   });
 });
-
-export {};

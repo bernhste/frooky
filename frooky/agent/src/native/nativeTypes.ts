@@ -1,6 +1,6 @@
-import { Decodable } from "../shared/decoders/decodable";
-import { DecoderResolver } from "../shared/decoders/decoderResolver";
-import { NativeHookDeclaration } from "../shared/hook/hookDeclaration";
+import type { Decodable } from "../shared/decoders/decodable";
+import type { DecoderResolver } from "../shared/decoders/decoderResolver";
+import type { NativeHookDeclaration } from "../shared/hook/hookDeclaration";
 import { paramNameHint } from "../shared/inputParsing/inputDecodableTypes";
 import { logger } from "../shared/logger";
 import { cTypeOf, parseNativeFridaType } from "./decoders/nativeFridaType";

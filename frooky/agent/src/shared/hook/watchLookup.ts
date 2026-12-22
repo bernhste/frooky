@@ -1,4 +1,4 @@
-import { LaterHooks, Resolution, Waiting } from "./hookManager";
+import type { LaterHooks, Resolution, Waiting } from "./hookManager";
 
 export type LookupHandlers<TFound> = {
   onFound: (found: TFound) => void;

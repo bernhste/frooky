@@ -1,21 +1,10 @@
-import { NativeHookDeclaration } from "../../shared/hook/hookDeclaration";
+import type { NativeHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { describeNativeTarget } from "../../shared/inputParsing/inputNativeHookCollection";
 import { logger } from "../../shared/logger";
-import { CURRENT_PLATFORM, TargetPlatform } from "../../shared/platform";
+import type { TargetPlatform } from "../../shared/platform";
+import { CURRENT_PLATFORM } from "../../shared/platform";
 
-export const HIGH_FREQUENCY_LIBC_SYMBOLS = new Set([
-  "open",
-  "openat",
-  "close",
-  "read",
-  "write",
-  "mmap",
-  "mprotect",
-  "malloc",
-  "free",
-  "memcpy",
-  "memset",
-]);
+const HIGH_FREQUENCY_LIBC_SYMBOLS = new Set(["open", "openat", "close", "read", "write", "mmap", "mprotect", "malloc", "free", "memcpy", "memset"]);
 
 // On iOS, libSystem.B.dylib re-exports C library symbols from libsystem_*.dylib.
 export function isLibcModule(moduleName: string, platform: TargetPlatform = CURRENT_PLATFORM): boolean {
@@ -44,7 +33,7 @@ const ANDROID: readonly TargetPlatform[] = ["android"];
 const ANDROID_AND_IOS: readonly TargetPlatform[] = ["android", "ios"];
 
 // Functions where hooking crashes or hangs the app (measured on Android 15 x86_64 under QuickJS and V8).
-export const BLOCKED_FUNCTIONS: BlockedFunction[] = [
+const BLOCKED_FUNCTIONS: BlockedFunction[] = [
   {
     module: "libc.so",
     symbol: "pthread_getspecific",
@@ -93,7 +82,7 @@ export const BLOCKED_FUNCTIONS: BlockedFunction[] = [
   },
 ];
 
-export function findBlockedFunction(hook: NativeHookDeclaration, platform: TargetPlatform = CURRENT_PLATFORM): BlockedFunction | undefined {
+function findBlockedFunction(hook: NativeHookDeclaration, platform: TargetPlatform = CURRENT_PLATFORM): BlockedFunction | undefined {
   if (!hook.symbol) return undefined;
   return BLOCKED_FUNCTIONS.find(
     (blocked) =>
@@ -156,7 +145,7 @@ export function warnOnHighFrequencyLibcHook(hook: NativeHookDeclaration, platfor
   }
 }
 
-export function noteEarlyPlatformStackTrace(hook: NativeHookDeclaration, platform: TargetPlatform = CURRENT_PLATFORM): void {
+function noteEarlyPlatformStackTrace(hook: NativeHookDeclaration, platform: TargetPlatform = CURRENT_PLATFORM): void {
   if (platform !== "android" || !hook.hookSettings.installEarly || !hook.hookSettings.javaStackTrace) return;
   logger.info(
     `${describeNativeTarget(hook.module, hook)} has installEarly: true and javaStackTrace: its calls before targetReady get native frames, but no Java frames (skipped: before-ready), as walking the Java stack of a thread that is still attaching to the Java VM crashes the app.`,

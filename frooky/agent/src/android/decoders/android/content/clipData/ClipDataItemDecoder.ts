@@ -1,7 +1,7 @@
 import type Java from "frida-java-bridge";
 import { RecursiveDecoder } from "../../../../../shared/decoders/recursiveDecoder";
-import { DecoderSettings } from "../../../../../shared/frookySettings";
-import { DecodedValue } from "../../../../../shared/decoders/decodedValue";
+import type { DecoderSettings } from "../../../../../shared/frookySettings";
+import type { DecodedValue } from "../../../../../shared/decoders/decodedValue";
 import { truncateString } from "../../../../../shared/utils";
 import { inLocalFrame, javaText, JavaMethod } from "../../../../jni";
 import { wrapReference } from "../../../utils/javaReferences";
@@ -19,7 +19,7 @@ function textOrNull(object: NativePointer, maxLength: number): string | null {
 
 export class ClipDataItemDecoder extends RecursiveDecoder<Java.Wrapper> {
   readonly decoderName = "ClipDataItemDecoder";
-  readonly description = "Decodes a `ClipData.Item`: its text, HTML text, URI and Intent.";
+  override readonly description = "Decodes a `ClipData.Item`: its text, HTML text, URI and Intent.";
 
   protected decodeRecursive(value: Java.Wrapper, childSettings: DecoderSettings): DecodedValue {
     const item: NativePointer = value.$h;

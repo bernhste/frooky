@@ -1,7 +1,7 @@
-import { Decodable } from "./decodable";
-import { DecodedValue } from "./decodedValue";
-import { DecoderArgRole, DecoderArgValues } from "./decoderArgs";
-import { DecoderSettings } from "../frookySettings";
+import type { Decodable } from "./decodable";
+import type { DecodedValue } from "./decodedValue";
+import type { DecoderArgRole, DecoderArgValues } from "./decoderArgs";
+import type { DecoderSettings } from "../frookySettings";
 
 export abstract class Decoder<TValue> {
   // Explicit name for log messages because class names are minified in release builds.

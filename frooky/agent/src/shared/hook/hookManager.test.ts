@@ -1,17 +1,20 @@
-import { FrookyAgent } from "../../FrookyAgent";
+import type { FrookyAgent } from "../../FrookyAgent";
 import { Decoder } from "../decoders/baseDecoder";
-import { DECODER_ARG_ROLES, DecoderArgRole } from "../decoders/decoderArgs";
-import { Decodable, Direction, Param, RetType } from "../decoders/decodable";
-import { DecodedValue } from "../decoders/decodedValue";
-import { DecoderResolver } from "../decoders/decoderResolver";
+import type { DecoderArgRole } from "../decoders/decoderArgs";
+import { DECODER_ARG_ROLES } from "../decoders/decoderArgs";
+import type { Decodable, Direction, Param, RetType } from "../decoders/decodable";
+import type { DecodedValue } from "../decoders/decodedValue";
+import type { DecoderResolver } from "../decoders/decoderResolver";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
-import { HookEvent } from "../event/hookEvent";
-import { Slice } from "../frookySettings";
+import type { HookEvent } from "../event/hookEvent";
+import type { Slice } from "../frookySettings";
 import { logger } from "../logger";
-import { PlatformStackTrace } from "../platformStackTrace";
+import type { PlatformStackTrace } from "../platformStackTrace";
 import { FilterMismatchError } from "../utils";
-import { filteredCallCount, Hook } from "./hook";
-import { HookManager, ParamDecoder, Resolution } from "./hookManager";
+import type { Hook } from "./hook";
+import { filteredCallCount } from "./hook";
+import type { ParamDecoder, Resolution } from "./hookManager";
+import { HookManager } from "./hookManager";
 
 function createFakeFrookyAgent(targetReady: Promise<void> = Promise.resolve()): FrookyAgent {
   return { addEventToLog: (_event: HookEvent) => {}, targetReady } as unknown as FrookyAgent;
@@ -21,7 +24,7 @@ type TestValue = string;
 
 class FakeDecoder extends Decoder<TestValue> {
   readonly decoderName = "FakeDecoder";
-  readonly sliceRoles: readonly DecoderArgRole[] = DECODER_ARG_ROLES;
+  override readonly sliceRoles: readonly DecoderArgRole[] = DECODER_ARG_ROLES;
 
   constructor(
     decodable: Decodable,
@@ -279,7 +282,7 @@ describe("HookManager", () => {
       class SlicedDecoder extends FakeDecoder {
         constructor(
           decodable: Decodable,
-          readonly sliceRoles: readonly DecoderArgRole[],
+          override readonly sliceRoles: readonly DecoderArgRole[],
         ) {
           super(decodable);
         }

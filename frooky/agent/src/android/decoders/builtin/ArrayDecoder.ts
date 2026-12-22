@@ -1,9 +1,10 @@
 import type Java from "frida-java-bridge";
 import { RecursiveDecoder } from "../../../shared/decoders/recursiveDecoder";
-import { Decodable } from "../../../shared/decoders/decodable";
-import { DecoderSettings } from "../../../shared/frookySettings";
-import { DecodedValue } from "../../../shared/decoders/decodedValue";
-import { DECODER_ARG_ROLES, DecoderArgValues, logDecodeFailure, sliceBounds } from "../../../shared/decoders/decoderArgs";
+import type { Decodable } from "../../../shared/decoders/decodable";
+import type { DecoderSettings } from "../../../shared/frookySettings";
+import type { DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { DecoderArgValues } from "../../../shared/decoders/decoderArgs";
+import { DECODER_ARG_ROLES, logDecodeFailure, sliceBounds } from "../../../shared/decoders/decoderArgs";
 import { JAVA_PRIMITIVE_TYPES, JavaDecoderResolver } from "../javaDecoderResolver";
 import { JAVA_STRING, arrayLength, readJavaString, visitArray } from "../../jni";
 import { wrapReference } from "../utils/javaReferences";
@@ -149,11 +150,11 @@ export function decodePrimitiveArray(value: any, elementType: string, decodeLen:
 
 export class ArrayDecoder extends RecursiveDecoder<Java.Wrapper> {
   readonly decoderName = "ArrayDecoder";
-  readonly sliceRoles = DECODER_ARG_ROLES;
-  readonly description =
+  override readonly sliceRoles = DECODER_ARG_ROLES;
+  override readonly description =
     "Decodes a Java array element by element, up to `maxItems` elements. `slice` selects a part of it, e.g. for `SecretKeySpec(byte[] key, int offset, int len, String algorithm)`.";
 
-  public decode(value: Java.Wrapper, args?: DecoderArgValues): DecodedValue {
+  public override decode(value: Java.Wrapper, args?: DecoderArgValues): DecodedValue {
     // Check before the depth limit so null is never reported as truncated.
     if (value == null) {
       return { type: this.type, name: this.name, value: null };

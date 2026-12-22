@@ -1,4 +1,4 @@
-import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
+import type { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { logger } from "../../shared/logger";
 import { logTypeName, logTypeNames } from "../../shared/logTypeName";
 
@@ -12,7 +12,7 @@ type BlockedMethod = {
 const CALLER_LOADER_REASON = "it uses its caller's class loader, which the hook turns into the boot class loader, so it doesn't find the app's";
 
 // Methods whose hooks crash or break ART/app execution regardless of hook-file settings.
-export const BLOCKED_METHODS: BlockedMethod[] = [
+const BLOCKED_METHODS: BlockedMethod[] = [
   {
     javaClass: "java.lang.String",
     method: "$init",

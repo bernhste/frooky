@@ -1,8 +1,9 @@
-import { Param, RetType } from "../decoders/decodable";
+import type { Param, RetType } from "../decoders/decodable";
 import { DEFAULT_DECODE_AT, DEFAULT_BASE_DECODER_SETTINGS } from "../defaultValues";
-import { BaseDecoderSettings, DecoderName, DecoderSettings, NativeDecoderName, WithoutBareConstants } from "../frookySettings";
-import { JavaValueType } from "./inputJavaNames";
-import { EnumConstants, InputMethodReturn, InputParamSettings, InputReturnSettings, JavaConstants, normalizeValueSettings } from "./inputSettings";
+import type { BaseDecoderSettings, DecoderName, DecoderSettings, NativeDecoderName, WithoutBareConstants } from "../frookySettings";
+import type { JavaValueType } from "./inputJavaNames";
+import type { EnumConstants, InputMethodReturn, InputParamSettings, InputReturnSettings, JavaConstants } from "./inputSettings";
+import { normalizeValueSettings } from "./inputSettings";
 
 /**
  * A C type, e.g. `int`, `const char *` or `char *const []`.
@@ -42,7 +43,7 @@ export type SwiftValueType = string;
  *
  * @public
  */
-export type ValueType = JavaValueType | NativeValueType | ObjcValueType | SwiftValueType;
+export type ValueType = JavaValueType;
 
 /**
  * The name of a parameter or return value, shown in events and used by the `slice` of other parameters: an

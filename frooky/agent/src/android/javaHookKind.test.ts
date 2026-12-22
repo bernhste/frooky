@@ -1,9 +1,9 @@
-import { AgentContext } from "../shared/hook/agentContext";
+import type { AgentContext } from "../shared/hook/agentContext";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
-import { InputFrookyConfig } from "../shared/frookyConfig";
-import { FrookySettings } from "../shared/frookySettings";
+import type { InputFrookyConfig } from "../shared/frookyConfig";
+import type { FrookySettings } from "../shared/frookySettings";
 import { normalizeKindHooks } from "../shared/hook/hookKind";
-import { InputJavaHookCollection } from "../shared/inputParsing/inputJavaHookCollection";
+import type { InputJavaHookCollection } from "../shared/inputParsing/inputJavaHookCollection";
 import { logger } from "../shared/logger";
 import { JavaHookManager } from "./hook/javaHookManager";
 import { androidHookKinds, javaHookKind } from "./javaHookKind";

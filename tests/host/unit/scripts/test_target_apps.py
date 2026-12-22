@@ -102,7 +102,7 @@ class TestTargetAppsCli:
             if target == "build":
                 dist = android_dir / "dist"
                 dist.mkdir(parents=True, exist_ok=True)
-                (dist / f"{app}.apk").write_bytes(f"apk-{make_vars}".encode("utf-8"))
+                (dist / f"{app}.apk").write_bytes(f"apk-{make_vars}".encode())
             return 0
 
         monkeypatch.setattr(target_apps_cli, "_run_make", fake_make)

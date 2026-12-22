@@ -1,7 +1,7 @@
-import { Decoder } from "../../shared/decoders/baseDecoder";
-import { Decodable } from "../../shared/decoders/decodable";
-import { DecoderResolver } from "../../shared/decoders/decoderResolver";
-import { NativeBitmaskPresetName, NativeConstantsPresetName, NativeDecoderName } from "../../shared/frookySettings";
+import type { Decoder } from "../../shared/decoders/baseDecoder";
+import type { Decodable } from "../../shared/decoders/decodable";
+import type { DecoderResolver } from "../../shared/decoders/decoderResolver";
+import type { NativeBitmaskPresetName, NativeConstantsPresetName, NativeDecoderName } from "../../shared/frookySettings";
 import { NativeBase64Decoder } from "./nativeBase64Decoder";
 import { NativeConstantsDecoder, NativeBitmaskDecoder } from "./nativeConstantsDecoder";
 import { resolvePreset } from "./nativeConstantPresets";

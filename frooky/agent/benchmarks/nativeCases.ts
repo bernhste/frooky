@@ -1,6 +1,7 @@
-import { InputSettings } from "../src/shared/inputParsing/inputSettings";
-import { InputNativeHook } from "../src/shared/inputParsing/inputNativeHookCollection";
-import { BenchmarkCase, endToEndCases, PrepareCalls, runOnNewThread, RunOnThread } from "./harness";
+import type { InputSettings } from "../src/shared/inputParsing/inputSettings";
+import type { InputNativeHook } from "../src/shared/inputParsing/inputNativeHookCollection";
+import type { BenchmarkCase, PrepareCalls, RunOnThread } from "./harness";
+import { endToEndCases, runOnNewThread } from "./harness";
 
 // lfind() is a native loop that every platform has, also where a CModule can't be compiled. It calls the comparison
 // function once per element until this returns 0, here never, as the target returns its first argument.
@@ -171,7 +172,7 @@ export function nativeCases(module: Module, target: NativePointer): BenchmarkCas
   } else {
     inC.attach = () => {
       emptyListener ??= new CModule("#include <gum/guminterceptor.h>\nvoid on_enter (GumInvocationContext * ic) {}");
-      const listener = Interceptor.attach(target, { onEnter: emptyListener.on_enter } as unknown as ScriptInvocationListenerCallbacks);
+      const listener = Interceptor.attach(target, { onEnter: emptyListener.on_enter });
       return () => listener.detach();
     };
   }

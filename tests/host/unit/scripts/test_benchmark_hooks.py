@@ -3,13 +3,14 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 
-import benchmark_hooks  # noqa: E402
-from benchmark_hooks import cases_in_turns, format_ns, markdown_table, problem_of, run_in_turns  # noqa: E402
+import benchmark_hooks
+from benchmark_hooks import cases_in_turns, format_ns, markdown_table, problem_of, run_in_turns
 
 
 @pytest.mark.parametrize(("ns", "text"), [(185.4, "185 ns"), (7980, "7.98 µs"), (2_900_000, "2.9 ms")])
@@ -65,7 +66,7 @@ def test_the_cases_run_once_per_round(monkeypatch, capsys):
         return name, run
 
     monkeypatch.setattr(benchmark_hooks, "run_cases", run_cases)
-    app = SimpleNamespace(job={"title": "emulator"})
+    app: Any = SimpleNamespace(job={"title": "emulator"})
     first, failed = run_in_turns(app, [case("a"), case("b", fails_in_round=2)], 3)
     assert order == ["a", "b", "a", "b", "a"]
     assert (first["wallNs"], first["count"], problem_of(first)) == ([1, 2, 3], 30, None)

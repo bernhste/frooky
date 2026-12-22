@@ -1,5 +1,6 @@
-import { CURRENT_PLATFORM, ImmediateReadiness, Readiness } from "../shared/platform";
-import { UnsafeContext } from "../shared/platformStackTrace";
+import type { Readiness } from "../shared/platform";
+import { CURRENT_PLATFORM, ImmediateReadiness } from "../shared/platform";
+import type { UnsafeContext } from "../shared/platformStackTrace";
 
 // Headroom for stack walking, symbolization, and JS engine frames.
 const LOW_STACK_BYTES = 64 * 1024;

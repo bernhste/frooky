@@ -1,15 +1,16 @@
 import ObjC from "frida-objc-bridge";
-import { AgentContext } from "../../../shared/hook/agentContext";
+import type { AgentContext } from "../../../shared/hook/agentContext";
 import { moduleRegistry } from "../../../gum/moduleRegistry";
 import { DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
 import { filteredCallCount } from "../../../shared/hook/hook";
-import { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
-import { InputParam, normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
+import type { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
+import type { InputParam } from "../../../shared/inputParsing/inputDecodableTypes";
+import { normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
 import { logger } from "../../../shared/logger";
-import { PlatformStackTrace } from "../../../shared/platformStackTrace";
+import type { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { itWithCModule, untilHooked } from "../../../shared/testSupport";
-import { ObjcHook } from "./objcHook";
-import { ObjcHookEvent } from "./objcHookEvent";
+import type { ObjcHook } from "./objcHook";
+import type { ObjcHookEvent } from "./objcHookEvent";
 import { ObjcHookManager } from "./objcHookManager";
 import {
   CLASS_NAME,

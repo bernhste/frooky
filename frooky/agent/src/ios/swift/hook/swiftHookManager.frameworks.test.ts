@@ -1,6 +1,6 @@
 import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import { normalizeInputSwiftParams } from "../../../shared/inputParsing/inputSwiftHookCollection";
-import { SwiftHookEvent } from "./swiftHookEvent";
+import type { SwiftHookEvent } from "./swiftHookEvent";
 import { CATALOG, swiftHook, eventsOfCallers, eventsOfApi, apiEvent, firstArg, valuesOf, RECORD_TEST_TIMEOUT_MS } from "./swiftHookTestSupport";
 
 describe("SwiftHookManager", () => {

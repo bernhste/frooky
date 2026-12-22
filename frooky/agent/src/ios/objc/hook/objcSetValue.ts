@@ -1,6 +1,6 @@
 import ObjC from "frida-objc-bridge";
 import { bitsFromNumber } from "../../../gum/nativeFloatArgs";
-import { SetValue } from "../../../shared/frookySettings";
+import type { SetValue } from "../../../shared/frookySettings";
 import {
   integerBits,
   isSetBytes,

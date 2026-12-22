@@ -5,9 +5,10 @@ import re
 import threading
 import time
 from collections import deque
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from datetime import datetime
-from typing import Generator, Optional, Sequence, cast
+from typing import cast
 
 from rich.console import Console, ConsoleOptions, Group, RenderResult
 from rich.live import Live
@@ -54,7 +55,7 @@ class HookStatus:
 
     def __init__(self):
         # (hooked, resolving, not_found, waiting); None until the first progress report.
-        self._counts: Optional[tuple[int, int, int, int]] = None
+        self._counts: tuple[int, int, int, int] | None = None
 
     def update(self, hooked: int, resolving: int, not_found: int = 0, waiting: int = 0) -> None:
         self._counts = (hooked, resolving, not_found, waiting)
@@ -86,7 +87,7 @@ class HookStatus:
         counts = self._counts
         return _describe_unhooked(counts[2], counts[3]) if counts else []
 
-    def summary(self) -> Optional[str]:
+    def summary(self) -> str | None:
         counts = self._counts
         if counts is None or counts[1] > 0:
             return None
@@ -165,7 +166,7 @@ def format_hook_statistics(statistics: list[dict]) -> Table:
     return table
 
 
-def _format_target(row: dict, waits_for: Optional[str] = None) -> Text:
+def _format_target(row: dict, waits_for: str | None = None) -> Text:
     target = Text(row["target"])
     declaration = row.get("declaration")
     if declaration and _is_pattern(declaration):
@@ -306,7 +307,7 @@ class Feed:
     """
 
     # ~1 second of terminal output before dropping oldest queued events.
-    EVENT_BACKLOG = 500
+    EVENT_BACKLOG: int = 500
     # Events printed with one write. Every write briefly releases Python's interpreter lock, which restarts the 5 ms
     # after which a waiting thread gets it: with one write per event, Frida's callback thread would wait for all of them.
     PRINT_BATCH = 50
@@ -316,12 +317,12 @@ class Feed:
     LOG_LEVEL_WIDTH = 5
     LOG_INDENT = len("HH:MM:SS") + 2 + LOG_LEVEL_WIDTH + 2
 
-    def __init__(self, console: Optional[Console] = None):
+    def __init__(self, console: Console | None = None):
         self.console = console or Console(highlight=False)
-        self._hook_status: Optional[HookStatus] = None
+        self._hook_status: HookStatus | None = None
         # Replaced atomically as a tuple so count and last event stay from the same batch.
-        self._event_status: tuple[Optional[int], str] = (None, "")
-        self._started_at: Optional[float] = None
+        self._event_status: tuple[int | None, str] = (None, "")
+        self._started_at: float | None = None
         self._status_bar = _StatusBar(self)
         self._live = Live(self._status_bar, console=self.console, refresh_per_second=8, transient=False)
         self._events: deque[dict | str] = deque()
@@ -331,7 +332,7 @@ class Feed:
         self._skipped_reported_at = float("-inf")
         self._failed_events = 0
         self._failure_reported_at = float("-inf")
-        self._printer_thread: Optional[threading.Thread] = None
+        self._printer_thread: threading.Thread | None = None
 
     def start(self) -> None:
         self._started_at = self.console.get_time()
@@ -370,7 +371,7 @@ class Feed:
     def print(self, text: str | Text = "") -> None:
         self.console.print(Text(text) if isinstance(text, str) else text, soft_wrap=True)
 
-    def log(self, level: str, message: str, source: Optional[str] = None) -> None:
+    def log(self, level: str, message: str, source: str | None = None) -> None:
         level = normalize_level(level)
         style = LEVEL_STYLES.get(level, "")
 
@@ -394,7 +395,7 @@ class Feed:
             line.append_text(wrapped)
         self.console.print(line, no_wrap=True, crop=True)
 
-    def _decoder_style(self, message: str) -> Optional[str]:
+    def _decoder_style(self, message: str) -> str | None:
         match = _DECODED_LOG_PATTERN.match(message)
         if not match:
             return None
@@ -440,7 +441,7 @@ class Feed:
         except Exception as e:
             self._report_failed_event(e)
 
-    def _format_event(self, event: dict | str) -> Optional[Text]:
+    def _format_event(self, event: dict | str) -> Text | None:
         try:
             return format_hook_event(json.loads(event) if isinstance(event, str) else event, self.console.width)
         except Exception as e:
@@ -470,7 +471,7 @@ class Feed:
     def status(self, event_count: int, last_event: str) -> None:
         self._event_status = (event_count, last_event)
 
-    def hook_status(self, hook_status: Optional[HookStatus]) -> None:
+    def hook_status(self, hook_status: HookStatus | None) -> None:
         self._hook_status = hook_status
 
     def render_status_bar(self) -> Text:

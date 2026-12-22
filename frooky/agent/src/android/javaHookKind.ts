@@ -1,5 +1,6 @@
 import { nativeHookKind } from "../native/nativeHookKind";
-import { defineHookKind, HookKindDefinition } from "../shared/hook/hookKind";
+import type { HookKindDefinition } from "../shared/hook/hookKind";
+import { defineHookKind } from "../shared/hook/hookKind";
 import { isJavaHookCollection, normalizeJavaHook } from "../shared/inputParsing/inputJavaHookCollection";
 import { KNOWN_FUNCTIONS } from "./androidKnownFunctions";
 import { AndroidNativeDecoderResolver } from "./androidNativeDecoderResolver";

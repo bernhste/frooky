@@ -1,9 +1,11 @@
-import { FrookySettings, NativeDecoderName, WithoutBareConstants } from "../frookySettings";
-import { NativeHookDeclaration } from "../hook/hookDeclaration";
-import { InputParam, InputReturn, NativeValueType, normalizeInputParams, normalizeInputReturn } from "./inputDecodableTypes";
+import type { FrookySettings, NativeDecoderName, WithoutBareConstants } from "../frookySettings";
+import type { NativeHookDeclaration } from "../hook/hookDeclaration";
+import type { InputParam, InputReturn, NativeValueType } from "./inputDecodableTypes";
+import { normalizeInputParams, normalizeInputReturn } from "./inputDecodableTypes";
 import { isJavaHookCollection } from "./inputJavaHookCollection";
 import { isObjcHookCollection } from "./inputObjcHookCollection";
-import { EnumConstants, InputSettings, mergeSettings, toHookDetails } from "./inputSettings";
+import type { EnumConstants, InputSettings } from "./inputSettings";
+import { mergeSettings, toHookDetails } from "./inputSettings";
 import { isSwiftHookCollection } from "./inputSwiftHookCollection";
 
 /**

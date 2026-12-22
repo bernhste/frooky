@@ -1,4 +1,4 @@
-import { InputFrookyConfig } from "../frookyConfig";
+import type { InputFrookyConfig } from "../frookyConfig";
 import { plural } from "../utils";
 
 export type HookProgress = { hooked: number; resolving: number; waiting: number; notFound: number };

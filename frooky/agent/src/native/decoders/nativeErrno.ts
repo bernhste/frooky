@@ -1,4 +1,4 @@
-import { DecodedErrno } from "../../shared/decoders/decodedValue";
+import type { DecodedErrno } from "../../shared/decoders/decodedValue";
 import { logger } from "../../shared/logger";
 import { parseNativeFridaType } from "./nativeFridaType";
 

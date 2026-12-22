@@ -1,10 +1,10 @@
 import Java from "frida-java-bridge";
-import { FrookyAgent } from "../../FrookyAgent";
+import type { FrookyAgent } from "../../FrookyAgent";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
-import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
+import type { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { normalizeInputParams } from "../../shared/inputParsing/inputDecodableTypes";
 import { registerTestClass } from "../decoders/utils/registerTestClass";
-import { JavaHook } from "./javaHook";
+import type { JavaHook } from "./javaHook";
 import { createTestHookManager } from "./testHookManager";
 import {
   stackTrace,

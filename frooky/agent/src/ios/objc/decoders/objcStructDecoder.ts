@@ -1,7 +1,7 @@
-import { Decodable } from "../../../shared/decoders/decodable";
-import { DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { Decodable } from "../../../shared/decoders/decodable";
+import type { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { childSettings, RecursiveDecoder } from "../../../shared/decoders/recursiveDecoder";
-import { StructLayout, ValueLayout } from "../objcTypeEncoding";
+import type { StructLayout, ValueLayout } from "../objcTypeEncoding";
 import { ObjcDecoderResolver } from "./objcDecoderResolver";
 
 // A method's type encoding has the types of the fields, but not their names.
@@ -24,7 +24,7 @@ type ReadValue = (address: NativePointer) => unknown;
 // Decodes a struct at an address: an object of its fields if their names are known, else a list.
 export class ObjcStructDecoder extends RecursiveDecoder<NativePointer> {
   readonly decoderName = "ObjcStructDecoder";
-  readonly description = "Decodes a struct passed by value as its fields.";
+  override readonly description = "Decodes a struct passed by value as its fields.";
   private readonly read: ReadValue;
 
   constructor(decodable: Decodable, layout: StructLayout) {

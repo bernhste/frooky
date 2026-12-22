@@ -1,4 +1,4 @@
-import { ByteFormat } from "./frookySettings";
+import type { ByteFormat } from "./frookySettings";
 
 export const HEX_TABLE: readonly string[] = Object.freeze(Array.from({ length: 256 }, (_, i) => (i < 16 ? "0" : "") + i.toString(16)));
 

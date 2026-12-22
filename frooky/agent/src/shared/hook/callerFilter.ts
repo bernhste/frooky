@@ -1,4 +1,4 @@
-import { CallerFilter } from "../frookySettings";
+import type { CallerFilter } from "../frookySettings";
 import { compileCondition } from "./argFilter";
 
 export type CallerMatcher = {

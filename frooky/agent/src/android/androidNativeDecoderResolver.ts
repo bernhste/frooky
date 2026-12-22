@@ -1,9 +1,9 @@
 import { NativeDecoderResolver } from "../native/decoders/nativeDecoderResolver";
 import { isJniReferenceType } from "../native/decoders/nativeFridaType";
 import { Decoder } from "../shared/decoders/baseDecoder";
-import { Decodable } from "../shared/decoders/decodable";
-import { DecodedValue } from "../shared/decoders/decodedValue";
-import { DecoderResolver } from "../shared/decoders/decoderResolver";
+import type { Decodable } from "../shared/decoders/decodable";
+import type { DecodedValue } from "../shared/decoders/decodedValue";
+import type { DecoderResolver } from "../shared/decoders/decoderResolver";
 import { toJavaTypeName } from "../shared/inputParsing/inputJavaNames";
 import { formatHashCode } from "../shared/utils";
 import { identityHashCode, isExceptionPending, RuntimeClassName } from "./jni";
@@ -11,7 +11,7 @@ import { identityHashCode, isExceptionPending, RuntimeClassName } from "./jni";
 // A JNI reference to an object differs from call to call, so the object is identified as in the events of Java hooks.
 class JniHashCodeDecoder extends Decoder<NativePointer> {
   readonly decoderName = "JniHashCodeDecoder";
-  readonly description =
+  override readonly description =
     "Decodes a JNI reference as the class of its object, with its identity hash code as `hashCode`, as in the events of Java hooks.";
 
   private readonly runtimeClassName = new RuntimeClassName();

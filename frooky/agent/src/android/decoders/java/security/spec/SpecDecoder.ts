@@ -1,12 +1,12 @@
 import type Java from "frida-java-bridge";
-import { DecodedValue } from "../../../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../../../shared/decoders/decodedValue";
 import { RecursiveDecoder } from "../../../../../shared/decoders/recursiveDecoder";
-import { DecoderSettings } from "../../../../../shared/frookySettings";
+import type { DecoderSettings } from "../../../../../shared/frookySettings";
 import { decodeGetterValues } from "../../../utils/decodeGetterValues";
 
 export class SpecDecoder extends RecursiveDecoder<Java.Wrapper> {
   readonly decoderName = "SpecDecoder";
-  readonly description =
+  override readonly description =
     "Decodes an `AlgorithmParameterSpec` or `KeySpec` (IvParameterSpec, GCMParameterSpec, PBEKeySpec, ...) through its getters, with `byte[]` as hex and `char[]` as text.";
 
   protected decodeRecursive(value: Java.Wrapper, childSettings: DecoderSettings): DecodedValue {

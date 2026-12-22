@@ -1,17 +1,20 @@
-import { AgentContext } from "./agentContext";
-import { Decoder } from "../decoders/baseDecoder";
-import { Direction, Param, RetType } from "../decoders/decodable";
-import { DecodedValue } from "../decoders/decodedValue";
-import { DecoderResolver } from "../decoders/decoderResolver";
+import type { AgentContext } from "./agentContext";
+import type { Decoder } from "../decoders/baseDecoder";
+import type { Direction, Param, RetType } from "../decoders/decodable";
+import type { DecodedValue } from "../decoders/decodedValue";
+import type { DecoderResolver } from "../decoders/decoderResolver";
 import { decodeWithItemBudget } from "../decoders/recursiveDecoder";
-import { CrashHookLookup } from "../crashReporter";
-import { DecoderArgRole, decoderArgsOf, DecoderArgValues, RETURN_VALUE_DECODER_ARG } from "../decoders/decoderArgs";
+import type { CrashHookLookup } from "../crashReporter";
+import type { DecoderArgRole, DecoderArgValues } from "../decoders/decoderArgs";
+import { decoderArgsOf, RETURN_VALUE_DECODER_ARG } from "../decoders/decoderArgs";
 import { logger } from "../logger";
 import { describeTypedValue, logTypeName } from "../logTypeName";
-import { PlatformStackTrace } from "../platformStackTrace";
+import type { PlatformStackTrace } from "../platformStackTrace";
 import { errorMessage, FilterMismatchError, previewValue } from "../utils";
-import { ArgMatcher, compileArgFilter } from "./argFilter";
-import { countFilteredCall, Hook } from "./hook";
+import type { ArgMatcher } from "./argFilter";
+import { compileArgFilter } from "./argFilter";
+import type { Hook } from "./hook";
+import { countFilteredCall } from "./hook";
 import { withSetValue } from "./setValue";
 
 export type ParamDecoder<TValue> = {

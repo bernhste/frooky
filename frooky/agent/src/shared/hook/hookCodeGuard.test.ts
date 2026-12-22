@@ -52,5 +52,3 @@ describe("hookCodeGuard", () => {
     expect(guarded(false)).toBe("done");
   });
 });
-
-export {};

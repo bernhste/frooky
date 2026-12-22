@@ -2,7 +2,7 @@
 // Don't edit: change the YAML files there and run `uv run scripts/generate_ios_sdk_tables.py`.
 // SDK: iphonesimulator 27.2
 
-import { KnownLibrary } from "../native/knownFunctions";
+import type { KnownLibrary } from "../native/knownFunctions";
 
 const ACCESS_MODE = { F_OK: 0, X_OK: 1, W_OK: 2, R_OK: 4 };
 const SEEK_WHENCE = { SEEK_SET: 0, SEEK_CUR: 1, SEEK_END: 2 };

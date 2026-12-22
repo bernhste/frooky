@@ -1,5 +1,5 @@
 import type { HoldBackContext } from "./hook/agentContext";
-import { Platform } from "./frookyMetadata";
+import type { Platform } from "./frookyMetadata";
 
 export type TargetPlatform = "android" | "ios";
 

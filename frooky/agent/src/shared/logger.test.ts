@@ -1,4 +1,5 @@
-import { logger, LogLevel } from "./logger";
+import type { LogLevel } from "./logger";
+import { logger } from "./logger";
 import { runOnNewThread } from "./testSupport";
 
 describe("logger", () => {
@@ -128,5 +129,3 @@ describe("logger", () => {
     });
   });
 });
-
-export {};

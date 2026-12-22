@@ -1,9 +1,9 @@
 import Java from "frida-java-bridge";
-import { AgentContext, HoldBackContext } from "../shared/hook/agentContext";
+import type { AgentContext, HoldBackContext } from "../shared/hook/agentContext";
 import { logger } from "../shared/logger";
-import { PlatformStackTrace } from "../shared/platformStackTrace";
+import type { PlatformStackTrace } from "../shared/platformStackTrace";
 import { settledState, signal } from "../shared/testSupport";
-import { JavaHookManager } from "./hook/javaHookManager";
+import type { JavaHookManager } from "./hook/javaHookManager";
 import { Gate, holdBackUntil, TargetReady } from "./targetReady";
 import { createTestHookManager } from "./hook/testHookManager";
 

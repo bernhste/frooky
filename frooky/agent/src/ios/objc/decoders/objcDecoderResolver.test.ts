@@ -1,7 +1,7 @@
 import ObjC from "frida-objc-bridge";
 import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import { MAX_DEPTH_MARKER } from "../../../shared/decoders/recursiveDecoder";
-import { DecoderSettings } from "../../../shared/frookySettings";
+import type { DecoderSettings } from "../../../shared/frookySettings";
 import { addressHashCode } from "../../../shared/utils";
 import { ObjcDecoderResolver } from "./objcDecoderResolver";
 
@@ -155,7 +155,7 @@ describe("ObjcDecoderResolver", () => {
       const ordered = ObjC.classes.NSOrderedSet.orderedSetWithArray_(nsArray(nsString("a"), nsString("b")));
 
       const elements = decode("NSSet *", set) as { type: string; value: number }[];
-      expect(elements.map((element) => element.value).sort()).toEqual([1, 2, 3]);
+      expect(elements.map((element) => element.value).sort((a, b) => a - b)).toEqual([1, 2, 3]);
       expect(decode("NSSet *", set, { maxItems: 2 })).toHaveLength(3);
       expect((decode("NSSet *", set, { maxItems: 2 }) as unknown[])[2]).toBe("[truncated at 2]");
       expect(decode("NSSet *", set, { maxDepth: 0 })).toBe(MAX_DEPTH_MARKER);
@@ -226,7 +226,7 @@ describe("ObjcDecoderResolver", () => {
     });
 
     it("base64 decodes the text in an NSData, binary bytes as hex", () => {
-      const text = (value: string) => nsData([...value].map((c) => c.charCodeAt(0)));
+      const text = (value: string) => nsData(Array.from(value, (c) => c.charCodeAt(0)));
       expect(decode("NSData *", text("ZnJvb2t5"), { decoder: "base64" })).toBe("frooky");
       expect(decode("NSString *", nsString("AP8="), { decoder: "base64" })).toBe("0x00ff");
       expect(decode("NSString *", NULL, { decoder: "base64" })).toBeNull();
@@ -295,5 +295,3 @@ describe("ObjcDecoderResolver", () => {
     });
   });
 });
-
-export {};

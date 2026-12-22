@@ -1,7 +1,7 @@
 import Java from "frida-java-bridge";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
-import { Decodable } from "../../../shared/decoders/decodable";
-import { DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { Decodable } from "../../../shared/decoders/decodable";
+import type { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { logger } from "../../../shared/logger";
 import { logTypeName, logTypeNames } from "../../../shared/logTypeName";
 import { ClipDataDecoder } from "../android/content/clipData/ClipDataDecoder";
@@ -27,7 +27,8 @@ import { MapDecoder } from "../java/util/MapDecoder";
 import { MapEntryDecoder } from "../java/util/MapEntryDecoder";
 import { CipherDecoder } from "../javax/crypto/CipherDecoder";
 import { MacDecoder } from "../javax/crypto/MacDecoder";
-import { DecoderConstructor, JavaDecoderResolver } from "../javaDecoderResolver";
+import type { DecoderConstructor } from "../javaDecoderResolver";
+import { JavaDecoderResolver } from "../javaDecoderResolver";
 import { GetterDecoder } from "./GetterDecoder";
 import { StringDecoder } from "./StringDecoder";
 import { RuntimeClassName } from "../../jni";
@@ -134,7 +135,7 @@ function getInterfaceClass(name: string): Java.Wrapper | null {
   let javaClass = interfaceClassCache.get(name);
   if (javaClass === undefined) {
     try {
-      javaClass = useJavaClass(name).class as Java.Wrapper;
+      javaClass = useJavaClass(name).class;
     } catch (e) {
       logger.warn(`Interface ${logTypeName(name)} of the decoder registry is not available: ${e}`);
       javaClass = null;
@@ -191,7 +192,7 @@ export function resolveDecoderClass(
 
 export class ReferenceTypeDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "ReferenceTypeDecoder";
-  readonly description =
+  override readonly description =
     "Picks the decoder for an object by its runtime class: a class decoder of the class or a superclass, the decoder of its most specific interface, otherwise its `toString()`.";
 
   private readonly decoders = new Map<string, Decoder<Java.Wrapper>>();

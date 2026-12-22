@@ -1,8 +1,9 @@
-import Java from "frida-java-bridge";
-import { Decoder } from "../../../shared/decoders/baseDecoder";
-import { DecodedValue } from "../../../shared/decoders/decodedValue";
-import { DecoderSettings } from "../../../shared/frookySettings";
-import { callerOf, inLocalFrame, isInstanceOf, JAVA_STRING, JniReturnType, readJavaString } from "../../jni";
+import type Java from "frida-java-bridge";
+import type { Decoder } from "../../../shared/decoders/baseDecoder";
+import type { DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { DecoderSettings } from "../../../shared/frookySettings";
+import type { JniReturnType } from "../../jni";
+import { callerOf, inLocalFrame, isInstanceOf, JAVA_STRING, readJavaString } from "../../jni";
 import { JavaDecoderResolver } from "../javaDecoderResolver";
 import { logger } from "../../../shared/logger";
 import { logTypeName } from "../../../shared/logTypeName";
@@ -47,7 +48,7 @@ const classReferences = new Map<string, Java.Wrapper>();
 
 function classReference(className: string, JavaClass: Java.Wrapper): NativePointer {
   let classObject = classReferences.get(className);
-  if (!classObject) classReferences.set(className, (classObject = JavaClass.class as Java.Wrapper));
+  if (!classObject) classReferences.set(className, (classObject = JavaClass.class));
   return classObject.$h;
 }
 

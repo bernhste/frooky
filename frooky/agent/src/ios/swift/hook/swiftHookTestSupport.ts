@@ -1,13 +1,15 @@
-import { AgentContext } from "../../../shared/hook/agentContext";
+import type { AgentContext } from "../../../shared/hook/agentContext";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
-import { SwiftHookDeclaration, SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
-import { isWaiting, Resolution } from "../../../shared/hook/hookManager";
+import type { SwiftHookDeclaration, SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
+import type { Resolution } from "../../../shared/hook/hookManager";
+import { isWaiting } from "../../../shared/hook/hookManager";
 import { logger } from "../../../shared/logger";
-import { PlatformStackTrace } from "../../../shared/platformStackTrace";
+import type { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { HANG_TIMEOUT_MS, untilHooked } from "../../../shared/testSupport";
 import { IosStackTrace } from "../../iosStackTrace";
-import { describeSwiftHook, SwiftHook } from "./swiftHook";
-import { SwiftHookEvent } from "./swiftHookEvent";
+import type { SwiftHook } from "./swiftHook";
+import { describeSwiftHook } from "./swiftHook";
+import type { SwiftHookEvent } from "./swiftHookEvent";
 import { SwiftHookManager } from "./swiftHookManager";
 
 // Swift types in the iOS target app (tests/target-apps/ios/value-passing).

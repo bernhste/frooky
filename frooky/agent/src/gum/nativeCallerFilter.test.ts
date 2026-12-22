@@ -1,4 +1,4 @@
-import { CallerFilter } from "../shared/frookySettings";
+import type { CallerFilter } from "../shared/frookySettings";
 import { logger } from "../shared/logger";
 import { LIBC, moduleDefining, onAndroid } from "../shared/testSupport";
 import { NativeCallerFilter } from "./nativeCallerFilter";
@@ -110,5 +110,3 @@ describe("NativeCallerFilter", () => {
     }
   });
 });
-
-export {};

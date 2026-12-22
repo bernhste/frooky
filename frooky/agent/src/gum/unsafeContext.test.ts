@@ -214,5 +214,3 @@ describe("detectUnsafeContext()", () => {
     expect(offAltMismatches).toBe(0);
   });
 });
-
-export {};

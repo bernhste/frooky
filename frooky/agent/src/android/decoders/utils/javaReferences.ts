@@ -1,7 +1,7 @@
 import Java from "frida-java-bridge";
-import { Decoder } from "../../../shared/decoders/baseDecoder";
-import { DecodedValue } from "../../../shared/decoders/decodedValue";
-import { DecoderSettings } from "../../../shared/frookySettings";
+import type { Decoder } from "../../../shared/decoders/baseDecoder";
+import type { DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { DecoderSettings } from "../../../shared/frookySettings";
 import { toHex } from "../../../shared/bytes";
 import { truncateString } from "../../../shared/utils";
 import { JavaDecoderResolver } from "../javaDecoderResolver";

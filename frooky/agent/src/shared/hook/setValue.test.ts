@@ -1,6 +1,6 @@
 import { DEFAULT_DECODER_SETTINGS } from "../defaultValues";
-import { RetType } from "../decoders/decodable";
-import { SetBytes } from "../frookySettings";
+import type { RetType } from "../decoders/decodable";
+import type { SetBytes } from "../frookySettings";
 import { normalizeInputParams } from "../inputParsing/inputDecodableTypes";
 import { logger } from "../logger";
 import { integerBits, isSetBytes, isSetMap, setBytes, setInteger, setNumber, warnSetNotSupported } from "./setValue";

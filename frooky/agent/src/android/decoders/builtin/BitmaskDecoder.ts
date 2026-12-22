@@ -1,7 +1,8 @@
-import Java from "frida-java-bridge";
+import type Java from "frida-java-bridge";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
-import { ConstantSet, decodeBitmask } from "../../../shared/decoders/constantNames";
-import { DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { ConstantSet } from "../../../shared/decoders/constantNames";
+import { decodeBitmask } from "../../../shared/decoders/constantNames";
+import type { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { logger } from "../../../shared/logger";
 import { logTypeName } from "../../../shared/logTypeName";
 import { configClassConstants } from "../utils/decodeConstants";
@@ -10,7 +11,7 @@ import { assertPrimitiveValue } from "./ConstantsDecoder";
 
 export class BitmaskDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "BitmaskDecoder";
-  readonly description =
+  override readonly description =
     "Decodes an integer bitmask to the names of the constants whose bits are set: of the ones given, or else of the `static final` constants of the given `class` or of the hooked class.";
 
   private warned = false;

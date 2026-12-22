@@ -1,6 +1,6 @@
 import type Java from "frida-java-bridge";
 import { Decoder } from "../../../../shared/decoders/baseDecoder";
-import { DecodedValue } from "../../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { inLocalFrame, JavaMethod } from "../../../jni";
 import { stringOrNull } from "../../utils/javaReferences";
 import { decodeFields, useJavaClass } from "../../utils/javaValues";
@@ -27,7 +27,7 @@ let isMock: JavaMethod<number> | undefined;
 
 export class LocationDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "LocationDecoder";
-  readonly description =
+  override readonly description =
     "Decodes an `android.location.Location`: provider, coordinates, accuracy in meters, altitude, speed, bearing, time and whether it is mocked.";
 
   decode(value: Java.Wrapper): DecodedValue {

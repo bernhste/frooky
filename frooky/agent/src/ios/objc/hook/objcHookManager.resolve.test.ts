@@ -1,14 +1,16 @@
 import ObjC from "frida-objc-bridge";
-import { AgentContext } from "../../../shared/hook/agentContext";
+import type { AgentContext } from "../../../shared/hook/agentContext";
 import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
-import { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
-import { isWaiting, LaterHooks } from "../../../shared/hook/hookManager";
+import type { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
+import type { LaterHooks } from "../../../shared/hook/hookManager";
+import { isWaiting } from "../../../shared/hook/hookManager";
 import { normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
 import { logger } from "../../../shared/logger";
 import { compileNamePattern } from "../../../shared/namePattern";
 import { sleepMilliseconds } from "../../../shared/utils";
-import { ObjcHook } from "./objcHook";
-import { loadedClassesMatching, ObjcHookManager, ObjcHookOptions } from "./objcHookManager";
+import type { ObjcHook } from "./objcHook";
+import type { ObjcHookOptions } from "./objcHookManager";
+import { loadedClassesMatching, ObjcHookManager } from "./objcHookManager";
 import { unloadedFramework, within } from "../../testModules";
 import {
   CLASS_NAME,

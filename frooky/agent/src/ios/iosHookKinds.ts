@@ -1,5 +1,6 @@
 import { nativeHookKind } from "../native/nativeHookKind";
-import { defineHookKind, describeLookupName, HookKindDefinition } from "../shared/hook/hookKind";
+import type { HookKindDefinition } from "../shared/hook/hookKind";
+import { defineHookKind, describeLookupName } from "../shared/hook/hookKind";
 import { describeObjcTarget, isObjcHookCollection, normalizeObjcHook } from "../shared/inputParsing/inputObjcHookCollection";
 import { describeSwiftTarget, isSwiftHookCollection, normalizeSwiftHook, swiftTypeOf } from "../shared/inputParsing/inputSwiftHookCollection";
 import { KNOWN_FUNCTIONS } from "./iosKnownFunctions";

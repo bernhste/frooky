@@ -16,9 +16,10 @@ import subprocess
 import tempfile
 import threading
 import time
+from collections.abc import Iterable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 IOS_DISCOVERY_DEFAULT_PORT = 4724
 GADGET_DEFAULT_PORT = 27042
@@ -379,9 +380,7 @@ class UsbmuxRelayManager:
         to_close: list[_UsbmuxTcpRelay] = []
         ports: dict[str, int] = {}
         with self._lock:
-            for norm_key in list(self._relays):
-                if norm_key not in requested:
-                    to_close.append(self._relays.pop(norm_key))
+            to_close.extend(self._relays.pop(norm_key) for norm_key in list(self._relays) if norm_key not in requested)
             for norm_key, raw_udid in requested.items():
                 relay = self._relays.get(norm_key)
                 if relay is None:
@@ -570,7 +569,7 @@ class _DiscoveryServer(ThreadingHTTPServer):
 
 class _DiscoveryHandler(BaseHTTPRequestHandler):
     timeout = 5
-    server: _DiscoveryServer
+    server: _DiscoveryServer  # pyright: ignore[reportIncompatibleVariableOverride]
 
     def log_message(self, format: str, *args: object) -> None:
         return

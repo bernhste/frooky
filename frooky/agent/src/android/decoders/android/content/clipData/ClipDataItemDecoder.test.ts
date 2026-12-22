@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { DecodedValue } from "../../../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../../../shared/decoders/decodedValue";
 import { DEFAULT_DECODER_SETTINGS } from "../../../../../shared/defaultValues";
 import { ClipDataItemDecoder } from "./ClipDataItemDecoder";
 
@@ -79,5 +79,3 @@ describe("ClipDataItemDecoder", () => {
     expect(result.value.intent).toBeNull();
   });
 });
-
-export {};

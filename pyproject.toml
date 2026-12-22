@@ -89,10 +89,20 @@ line-length = 320
 indent-width = 4
 
 [tool.ruff.lint]
-# Enable error (E), pyflakes (F), warning (W), isort (I), bugbear (B), and simplify (SIM) rule sets
-select = ["E", "F", "W", "I", "B", "SIM"]
+# pycodestyle (E, W), pyflakes (F), isort (I), bugbear (B), simplify (SIM), pyupgrade (UP), comprehensions (C4), pie (PIE),
+# return (RET), perflint (PERF), ruff's own rules (RUF) and the complexity of a function (C901)
+select = ["E", "F", "W", "I", "B", "SIM", "UP", "C4", "PIE", "RET", "PERF", "RUF", "C901"]
 # Disable E501 (line too long) and SIM108 (conditional expressions, which get unreadable at this line length)
 ignore = ["E501", "SIM108"]
+# The separator between the names of a test in the summaries of CI.
+allowed-confusables = ["›"]
+
+[tool.ruff.lint.per-file-ignores]
+# Test classes keep the values their tests share as class attributes.
+"tests/**" = ["RUF012"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15
 
 [tool.ruff.format]
 quote-style = "double"
@@ -104,9 +114,9 @@ link-mode = "copy"
 # Pylance in VS Code reads this too. Fixed to the minimum Python version, like ruff's target-version, and to one platform,
 # so that every machine reports the same.
 [tool.pyright]
-include = ["frooky", "scripts"]
+include = ["frooky", "scripts", "tests/host", "conftest.py"]
 exclude = ["**/node_modules", "frooky/agent"]
 pythonVersion = "3.12"
 pythonPlatform = "Linux"
-typeCheckingMode = "basic"
+typeCheckingMode = "standard"
 extraPaths = ["scripts"]

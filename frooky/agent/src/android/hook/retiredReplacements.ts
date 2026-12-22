@@ -1,5 +1,6 @@
-import Java from "frida-java-bridge";
-import { CallCounts, RetiredCalls } from "../../shared/hook/retiredCalls";
+import type Java from "frida-java-bridge";
+import type { CallCounts } from "../../shared/hook/retiredCalls";
+import { RetiredCalls } from "../../shared/hook/retiredCalls";
 import { logger } from "../../shared/logger";
 import { areStacksRead, currentStackNumber } from "../androidStackTrace";
 import { revertJavaHook } from "../javaBridgeWorkarounds";

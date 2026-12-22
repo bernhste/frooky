@@ -1,7 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable, Optional
 
 from .palette import EVENT_JAVA_STYLE, EVENT_NATIVE_STYLE, EVENT_OBJC_STYLE, EVENT_SWIFT_STYLE
 from .sanitize import escape_controls
@@ -80,12 +80,12 @@ EVENT_KINDS: dict[str, EventKind] = {
 }
 
 
-def event_kind(event: dict) -> Optional[EventKind]:
+def event_kind(event: dict) -> EventKind | None:
     event_type = event.get("type")
     return EVENT_KINDS.get(event_type) if isinstance(event_type, str) else None
 
 
-def describe_event(event: object) -> Optional[str]:
+def describe_event(event: object) -> str | None:
     if not isinstance(event, dict):
         return None
     kind = event_kind(event)

@@ -1,11 +1,11 @@
 import { moduleRegistry } from "../../gum/moduleRegistry";
-import { NativeHookDeclaration, NativeSymbolHookDeclaration } from "../../shared/hook/hookDeclaration";
+import type { NativeHookDeclaration, NativeSymbolHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { describeNativeTarget } from "../../shared/inputParsing/inputNativeHookCollection";
 import { logger } from "../../shared/logger";
 import { CURRENT_PLATFORM } from "../../shared/platform";
 import { compileNamePattern } from "../../shared/namePattern";
 import { errorMessage, plural } from "../../shared/utils";
-import { NativeHook } from "./nativeHook";
+import type { NativeHook } from "./nativeHook";
 import { applyBlockedFunctions, warnOnHighFrequencyLibcHook } from "./nativeHookChecks";
 
 export type ModuleExports = {

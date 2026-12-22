@@ -1,8 +1,10 @@
-import { countFilteredCall, Hook, keepNativeFilteredCalls } from "../shared/hook/hook";
+import type { Hook } from "../shared/hook/hook";
+import { countFilteredCall, keepNativeFilteredCalls } from "../shared/hook/hook";
 import { logger } from "../shared/logger";
 import { KEEP_LAST_LISTENER } from "./interceptorWorkarounds";
-import { NativeCallerFilter } from "./nativeCallerFilter";
-import { cpuContextAt, cpuContextUnavailableReason, MAX_FILTERED_ARGS, ModuleRange, NativeFilteredListener } from "./nativeFilteredListener";
+import type { NativeCallerFilter } from "./nativeCallerFilter";
+import type { ModuleRange } from "./nativeFilteredListener";
+import { cpuContextAt, cpuContextUnavailableReason, MAX_FILTERED_ARGS, NativeFilteredListener } from "./nativeFilteredListener";
 
 // One Interceptor listener per function runs all of its hooks: Frida's Interceptor keeps per-call data for only two
 // listeners with both onEnter and onLeave, and skips every onLeave of a function with more of them.

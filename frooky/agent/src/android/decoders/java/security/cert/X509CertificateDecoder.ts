@@ -1,7 +1,7 @@
 import type Java from "frida-java-bridge";
 import { Decoder } from "../../../../../shared/decoders/baseDecoder";
-import { DecodedValue } from "../../../../../shared/decoders/decodedValue";
-import { DecoderSettings } from "../../../../../shared/frookySettings";
+import type { DecodedValue } from "../../../../../shared/decoders/decodedValue";
+import type { DecoderSettings } from "../../../../../shared/frookySettings";
 import { inLocalFrame, javaText, JavaMethod, visitElements } from "../../../../jni";
 import { bytesAsSha256, dateAsIso, keyAlgorithm, stringOrNull } from "../../../utils/javaReferences";
 import { decodeFields } from "../../../utils/javaValues";
@@ -48,7 +48,7 @@ function decodeSubjectAlternativeNames(certificate: NativePointer, maxItems: num
 
 export class X509CertificateDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "X509CertificateDecoder";
-  readonly description =
+  override readonly description =
     "Decodes a `java.security.cert.X509Certificate`: subject, issuer, serial number, validity, algorithms, subject alternative names and SHA-256 fingerprint.";
 
   decode(value: Java.Wrapper): DecodedValue {

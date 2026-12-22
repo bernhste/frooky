@@ -1,10 +1,5 @@
-import {
-  buildGenericSpecialization,
-  genericParamName,
-  mentionsGenericSwiftParam,
-  substituteGenericSwiftParams,
-  SwiftGenericShape,
-} from "./swiftGenerics";
+import type { SwiftGenericShape } from "./swiftGenerics";
+import { buildGenericSpecialization, genericParamName, mentionsGenericSwiftParam, substituteGenericSwiftParams } from "./swiftGenerics";
 
 describe("swiftGenerics", () => {
   it("names generic parameters by depth and index as Swift's demangler does", () => {

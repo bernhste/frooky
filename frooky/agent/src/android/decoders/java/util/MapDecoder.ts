@@ -1,7 +1,7 @@
 import type Java from "frida-java-bridge";
 import { RecursiveDecoder } from "../../../../shared/decoders/recursiveDecoder";
-import { DecoderSettings } from "../../../../shared/frookySettings";
-import { DecodedValue } from "../../../../shared/decoders/decodedValue";
+import type { DecoderSettings } from "../../../../shared/frookySettings";
+import type { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { addEntry } from "../../../../shared/utils";
 import { inLocalFrame, JavaMethod, RuntimeClassName, visitElements } from "../../../jni";
 import { ElementDecoder, javaTextOf } from "../../utils/javaReferences";
@@ -12,7 +12,7 @@ export const getValue = new JavaMethod("java.util.Map$Entry", "getValue", "()Lja
 
 export class MapDecoder extends RecursiveDecoder<Java.Wrapper> {
   readonly decoderName = "MapDecoder";
-  readonly description = "Decodes any `java.util.Map` into a key/value object, up to `maxItems` entries.";
+  override readonly description = "Decodes any `java.util.Map` into a key/value object, up to `maxItems` entries.";
 
   protected decodeRecursive(value: Java.Wrapper, childSettings: DecoderSettings): DecodedValue {
     const { maxItems, maxLength } = this.settings;

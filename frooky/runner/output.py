@@ -4,8 +4,9 @@ import json
 import os
 import stat
 import threading
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable, Optional, TextIO
+from typing import TextIO
 
 from ..events import describe_event
 from .event_lines import split_events
@@ -44,7 +45,7 @@ class OutputWriter:
         self._array_end = 0
         self.event_count = 0
         self.last_event = "Waiting for events..."
-        self._file: Optional[TextIO] = None
+        self._file: TextIO | None = None
         self._closed = False
         self._lock = threading.Lock()
 

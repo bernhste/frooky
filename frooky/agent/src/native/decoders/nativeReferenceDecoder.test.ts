@@ -1,7 +1,7 @@
-import { DecoderArgValues } from "../../shared/decoders/decoderArgs";
+import type { DecoderArgValues } from "../../shared/decoders/decoderArgs";
 import { DEFAULT_DECODER_SETTINGS } from "../../shared/defaultValues";
-import { DecoderSettings } from "../../shared/frookySettings";
-import { FridaFundamentalType } from "./nativeFridaType";
+import type { DecoderSettings } from "../../shared/frookySettings";
+import type { FridaFundamentalType } from "./nativeFridaType";
 import { NativeDecoderResolver } from "./nativeDecoderResolver";
 import { NativeReferenceDecoder } from "./nativeReferenceDecoder";
 

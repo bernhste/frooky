@@ -1,8 +1,9 @@
-import Java from "frida-java-bridge";
+import type Java from "frida-java-bridge";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
-import { DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { decodePrimitiveArray } from "./ArrayDecoder";
-import { DECODER_ARG_ROLES, DecoderArgValues, logDecodeFailure, sliceBounds } from "../../../shared/decoders/decoderArgs";
+import type { DecoderArgValues } from "../../../shared/decoders/decoderArgs";
+import { DECODER_ARG_ROLES, logDecodeFailure, sliceBounds } from "../../../shared/decoders/decoderArgs";
 import { bytesToString, readBytesLimited, trimIncompleteUtf8Tail } from "../../../shared/bytes";
 import { truncateString } from "../../../shared/utils";
 import { JAVA_STRING, javaText, readJavaString } from "../../jni";
@@ -17,22 +18,22 @@ export function javaToString(value: Java.Wrapper): string {
 
 export class StringDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "StringDecoder";
-  readonly sliceRoles = this.type === "[B" || this.type === "[C" ? DECODER_ARG_ROLES : [];
-  readonly description =
+  override readonly sliceRoles = this.type === "[B" || this.type === "[C" ? DECODER_ARG_ROLES : [];
+  override readonly description =
     "Decodes a value with its Java `toString()`, a `byte[]` as text (UTF-8 if valid, otherwise ASCII) and a `char[]` as text, up to `maxLength` characters or bytes.";
 
   decode(value: Java.Wrapper, args?: DecoderArgValues): DecodedValue {
     var decodedValue: any;
-    const bounds = value != null && (this.type == "[B" || this.type == "[C") ? arraySliceBounds(value, args, this.type, this.name) : undefined;
+    const bounds = value != null && (this.type === "[B" || this.type === "[C") ? arraySliceBounds(value, args, this.type, this.name) : undefined;
     if (value == null) {
       decodedValue = value;
     } else if (bounds === null) {
       decodedValue = null;
-    } else if (this.type == "[B") {
+    } else if (this.type === "[B") {
       const { start, end } = bounds!;
       const [bytes, truncated] = readBytesLimited(value as unknown as ArrayLike<number>, this.settings.maxLength, start, end);
       decodedValue = truncated ? bytesToString(trimIncompleteUtf8Tail(bytes)) + "..." : bytesToString(bytes);
-    } else if (this.type == "[C") {
+    } else if (this.type === "[C") {
       const chars = value as unknown as ArrayLike<string>;
       const { start, end } = bounds!;
       const decodeLen = Math.min(end - start, this.settings.maxLength);

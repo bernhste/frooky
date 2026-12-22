@@ -1,5 +1,5 @@
-import { AgentContext } from "../../shared/hook/agentContext";
-import { PlatformStackTrace } from "../../shared/platformStackTrace";
+import type { AgentContext } from "../../shared/hook/agentContext";
+import type { PlatformStackTrace } from "../../shared/platformStackTrace";
 import { JavaHookManager } from "./javaHookManager";
 
 // prepareDetach() waits at least this long. Only tests can wait this briefly: hardly any app thread calls what they hook.

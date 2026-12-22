@@ -1,7 +1,7 @@
 import type Java from "frida-java-bridge";
 import { RecursiveDecoder } from "../../../../../shared/decoders/recursiveDecoder";
-import { DecoderSettings } from "../../../../../shared/frookySettings";
-import { DecodedValue } from "../../../../../shared/decoders/decodedValue";
+import type { DecoderSettings } from "../../../../../shared/frookySettings";
+import type { DecodedValue } from "../../../../../shared/decoders/decodedValue";
 import { inLocalFrame, javaText, JavaMethod } from "../../../../jni";
 import { stringOrNull, wrapReference } from "../../../utils/javaReferences";
 import { ClipDataItemDecoder } from "./ClipDataItemDecoder";
@@ -22,7 +22,7 @@ function decodeDescription(description: NativePointer): { label: string | null; 
 
 export class ClipDataDecoder extends RecursiveDecoder<Java.Wrapper> {
   readonly decoderName = "ClipDataDecoder";
-  readonly description = "Decodes `android.content.ClipData`: its label, MIME types and items, up to `maxItems` items.";
+  override readonly description = "Decodes `android.content.ClipData`: its label, MIME types and items, up to `maxItems` items.";
 
   protected decodeRecursive(value: Java.Wrapper, childSettings: DecoderSettings): DecodedValue {
     const items: DecodedValue[] = [];

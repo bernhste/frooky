@@ -213,24 +213,28 @@ def _validate_apps(platform: str, requested: list[str]) -> list[str]:
     return requested or all_apps
 
 
-def cmd_build(args: argparse.Namespace) -> int:
-    platform: str = args.platform
-    if platform == "android":
+def _checked_sdk(args: argparse.Namespace) -> str:
+    if args.platform == "android":
         if args.sdk is not None:
             sys.exit("--sdk applies only to --platform ios")
         if args.gum_graft:
             sys.exit("--gum-graft applies only to --platform ios --sdk device")
         if args.team_id:
             sys.exit("--team-id applies only to --platform ios --sdk device")
-        sdk = "android"
-    else:
-        sdk = args.sdk or "simulator"
-        if args.gum_graft and sdk != "device":
-            sys.exit("--gum-graft applies only to --platform ios --sdk device (iOS Simulator does not need gum-graft)")
-        if args.team_id and sdk != "device":
-            sys.exit("--team-id applies only to --platform ios --sdk device")
-        if sys.platform != "darwin":
-            sys.exit("iOS target apps require macOS with Xcode; run this command on the macOS host.")
+        return "android"
+    sdk = args.sdk or "simulator"
+    if args.gum_graft and sdk != "device":
+        sys.exit("--gum-graft applies only to --platform ios --sdk device (iOS Simulator does not need gum-graft)")
+    if args.team_id and sdk != "device":
+        sys.exit("--team-id applies only to --platform ios --sdk device")
+    if sys.platform != "darwin":
+        sys.exit("iOS target apps require macOS with Xcode; run this command on the macOS host.")
+    return sdk
+
+
+def cmd_build(args: argparse.Namespace) -> int:
+    platform: str = args.platform
+    sdk = _checked_sdk(args)
 
     gadget = bool(args.gadget or args.gum_graft)
     gum_graft = bool(args.gum_graft)

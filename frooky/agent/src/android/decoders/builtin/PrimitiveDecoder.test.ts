@@ -20,19 +20,19 @@ describe("PrimitiveDecoder", () => {
 
     it("should decode a java double primitive correctly", () => {
       const decoder = new PrimitiveDecoder({ type: "double", settings: DEFAULT_DECODER_SETTINGS });
-      const primitive = Java.use("java.lang.Double").$new(2.718281828459045235).doubleValue();
+      const primitive = Java.use("java.lang.Double").$new(2.718281828459045).doubleValue();
       const result = decoder.decode(primitive);
-      expect(result).toEqual({ type: "double", value: 2.718281828459045235 });
+      expect(result).toEqual({ type: "double", value: 2.718281828459045 });
     });
 
     it("should decode a java float primitive correctly", () => {
       const decoder = new PrimitiveDecoder({ type: "float", settings: DEFAULT_DECODER_SETTINGS });
-      const primitive = Java.use("java.lang.Float").$new(3.14159265358979323846264).floatValue();
+      const primitive = Java.use("java.lang.Float").$new(3.141592653589793).floatValue();
       const result = decoder.decode(primitive);
 
       // float has less precision than a JS number, so we allow a small margin of error
       expect(result.type).toBe("float");
-      const diff = Math.abs((result.value as number) - 3.14159265358979323846264);
+      const diff = Math.abs((result.value as number) - 3.141592653589793);
       expect(diff).toBeLessThan(0.00001);
     });
 
@@ -60,7 +60,7 @@ describe("PrimitiveDecoder", () => {
     it("should decode a java char primitive correctly", () => {
       const decoder = new PrimitiveDecoder({ type: "char", settings: DEFAULT_DECODER_SETTINGS });
       const JavaCharacter = Java.use("java.lang.Character") as any;
-      const charValue = (JavaCharacter.valueOf("A") as any).charValue();
+      const charValue = JavaCharacter.valueOf("A").charValue();
       const result = decoder.decode(charValue);
 
       expect(result).toEqual({ type: "char", value: "A" });

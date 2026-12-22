@@ -1,5 +1,6 @@
-import { NativeArgSlot, readFloatArgBits } from "../../gum/nativeFloatArgs";
-import { StructLayout, ValueLayout } from "./objcTypeEncoding";
+import type { NativeArgSlot } from "../../gum/nativeFloatArgs";
+import { readFloatArgBits } from "../../gum/nativeFloatArgs";
+import type { StructLayout, ValueLayout } from "./objcTypeEncoding";
 import { argSlotType, objcValueKind, planMethodArgSlots } from "./objcTypes";
 
 // Where Apple's arm64 calling convention puts a struct passed by value:

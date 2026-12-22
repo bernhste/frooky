@@ -1,5 +1,5 @@
-import { DecodedArgs, DecodedReturnValue, DecodedValue } from "../decoders/decodedValue";
-import { HookStackTrace } from "../platformStackTrace";
+import type { DecodedArgs, DecodedReturnValue, DecodedValue } from "../decoders/decodedValue";
+import type { HookStackTrace } from "../platformStackTrace";
 import { BaseEvent } from "./baseEvent";
 
 export abstract class HookEvent extends BaseEvent {

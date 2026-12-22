@@ -41,6 +41,7 @@ cd frooky/agent
 npm run build:dev:android               # rebuild the Android agent only
 npm run build:dev:ios                   # rebuild the iOS agent only
 npm run build:jsonSchema                # regenerate docs/schema/frooky-config.schema.json and frooky/frooky-config.schema.json
+npm run lint                            # lint the TypeScript and JavaScript of the agent with oxlint (.oxlintrc.json); -- --fix applies the safe fixes
 npm run test:android -- -U              # agent tests on the USB device or emulator; -- -D <serial> for one of several
 npm run frida-test:android -- -U -g "toHex" ./src/shared   # only the tests of these files whose describe/it titles match the regex
 npm run test:ios:simulator              # iOS agent tests, src/ios plus the shared and native ones, in the booted iOS Simulator on a Mac; test:ios -- -U on a USB device
@@ -48,7 +49,7 @@ npm run format                          # fix the formatting of all TS/JS/JSON/M
 python3 ../../.agents/skills/write-docs/check_docs.py --fix   # write the tables of contents of the Markdown files
 ```
 
-`scripts/check.py` runs `ruff check`, `ruff format --check`, `pyright`, the host unit tests, `npm run typecheck`, `format:check` and `lint:md`, and checks the links and tables of contents of the docs, that the generated schemas are up to date, that no file has an em dash, and that JSDoc comments are only in the hook-file input types. A failed check prints its output and its command.
+`scripts/check.py` runs `ruff check`, `ruff format --check`, `pyright`, the host unit tests, `npm run typecheck`, `lint`, `format:check` and `lint:md`, and checks the links and tables of contents of the docs, that the generated schemas are up to date, that no file has an em dash, and that JSDoc comments are only in the hook-file input types. A failed check prints its output and its command.
 
 Commands of rare tasks are in their skill: benchmarks and stress runs in `benchmarks`, the Swift ABI probe in `update-swift-abi`. The generators of the SDK tables are under [Rules](#rules), and the standalone agent for the plain `frida` CLI (`npm run build:watch:android`) is in [frooky/agent/README.md](frooky/agent/README.md).
 
@@ -100,8 +101,10 @@ The integration tests and `docs/examples/` run against our own apps in `tests/ta
 
 ## Conventions
 
-- Python: ruff, pyright, double quotes, `from __future__ import annotations`. Host unit tests live in `tests/host/unit/` and mirror the module layout.
+- Python: ruff, pyright in `standard` mode (also for `tests/host`), double quotes, `from __future__ import annotations`. Host unit tests live in `tests/host/unit/` and mirror the module layout. The line length stays at 320.
 - TypeScript, JavaScript, JSON and Markdown: Prettier with the root `.prettierrc` (`npm run format` in `frooky/agent`); YAML is not checked. TypeScript tests sit next to the code as `*.test.ts`.
+- TypeScript: oxlint with the rules of `frooky/agent/.oxlintrc.json` (`npm run lint`). Import what is only used as a type with `import type`, and mark a member that overrides one of the base class with `override`. Turn a rule off in `.oxlintrc.json` with the reason, or for one line with `// oxlint-disable-next-line <rule>`.
+- **New dependencies need a reason.** Don't add a linter, a checker or another development tool without asking: first try a stricter setting of ruff, pyright, `tsc` or oxlint.
 - Docs: Markdown in `docs/`, for technical readers: the common case first, short, neutral, and each fact in one place with links from everywhere else. Read the `write-docs` skill before changing or adding a page, also for a small addition. It says which page a topic belongs to, and has a script that checks links and tables of contents. Every hook-file feature has an example in `docs/examples/` with a `# Docs:` link to the upstream API.
 - **No em dashes (`U+2014`):** Never use em dashes anywhere in docs, comments, strings, or commit messages. Use colons, commas, parentheses, semicolons, or plain hyphens (`-`) instead.
 - Examples in `docs/examples/<platform>/<kind>/<topic>/` run against the target apps and document their events in `# Expected` comments. The host unit tests check that every example is a valid hook file, and `test_examples.py` checks that `api_examples.yaml` and the topic examples resolve against the target apps without missing (`not found`) hooks, without coupling behavioral assertions to example files. Keep the `# Expected` comments true when the output changes, and add methods or functions to the target apps when an example needs them. Changing a native target app moves its functions, so update the examples' `offset:` hooks afterwards (`update-native-offsets` skill).

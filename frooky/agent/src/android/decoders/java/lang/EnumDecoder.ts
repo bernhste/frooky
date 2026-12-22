@@ -1,13 +1,13 @@
 import type Java from "frida-java-bridge";
 import { Decoder } from "../../../../shared/decoders/baseDecoder";
-import { DecodedValue } from "../../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { inLocalFrame, JavaMethod, readJavaString } from "../../../jni";
 
 const nameOf = new JavaMethod("java.lang.Enum", "name", "()Ljava/lang/String;");
 
 export class EnumDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "EnumDecoder";
-  readonly description = "Decodes an enum constant as its declared name (`name()`), even if the enum overrides `toString()`.";
+  override readonly description = "Decodes an enum constant as its declared name (`name()`), even if the enum overrides `toString()`.";
 
   decode(value: Java.Wrapper): DecodedValue {
     return {

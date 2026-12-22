@@ -1,7 +1,7 @@
 import ObjC from "frida-objc-bridge";
-import { PlatformSpec } from "../shared/entryPoint";
+import type { PlatformSpec } from "../shared/entryPoint";
 import { ImmediateReadiness } from "../shared/platform";
-import { UserScriptBridge } from "../shared/userScript";
+import type { UserScriptBridge } from "../shared/userScript";
 import { unrecordableHooks } from "./appImports";
 import { IOS_NOT_AVAILABLE, iosHookKinds } from "./iosHookKinds";
 import { IosStackTrace } from "./iosStackTrace";

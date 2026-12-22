@@ -1,11 +1,11 @@
-import Java from "frida-java-bridge";
+import type Java from "frida-java-bridge";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
-import { DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { javaIdentityHashCode } from "../utils/javaValues";
 
 export class HashCodeDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "HashCodeDecoder";
-  readonly description = "Decodes an object as its class, with its identity hash code as `hashCode`, the `hashCode` of the events about it.";
+  override readonly description = "Decodes an object as its class, with its identity hash code as `hashCode`, the `hashCode` of the events about it.";
 
   decode(value: Java.Wrapper): DecodedValue {
     if (value == null) return { type: this.type, name: this.name, value: null };

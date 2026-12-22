@@ -1,5 +1,5 @@
 import { moduleRegistry } from "../gum/moduleRegistry";
-import { LaterHooks, Resolution } from "../shared/hook/hookManager";
+import type { LaterHooks, Resolution } from "../shared/hook/hookManager";
 import { watchLookup } from "../shared/hook/watchLookup";
 
 // The module observer fires while dyld maps a module, before the Objective-C and Swift runtimes register its classes.

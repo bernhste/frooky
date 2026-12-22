@@ -1,7 +1,8 @@
-import { Decoder } from "../../../shared/decoders/baseDecoder";
-import { Decodable } from "../../../shared/decoders/decodable";
-import { DecoderResolver } from "../../../shared/decoders/decoderResolver";
-import { SwiftDecoderName } from "../../../shared/frookySettings";
+import type { Decoder } from "../../../shared/decoders/baseDecoder";
+import type { Decodable } from "../../../shared/decoders/decodable";
+import type { DecoderResolver } from "../../../shared/decoders/decoderResolver";
+import type { SwiftDecoderName } from "../../../shared/frookySettings";
+import type { SwiftHookValue } from "./swiftDecoders";
 import {
   qualifySwiftType,
   stripOptionalLayers,
@@ -12,7 +13,6 @@ import {
   SwiftDataStringDecoder,
   SwiftHashCodeDecoder,
   SwiftHexDecoder,
-  SwiftHookValue,
   SwiftStringDecoder,
   SwiftValueDecoder,
 } from "./swiftDecoders";

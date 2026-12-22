@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { DecodedValue } from "../../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { DEFAULT_DECODER_SETTINGS } from "../../../../shared/defaultValues";
 import { ReferenceTypeDecoder } from "../../builtin/ReferenceTypeDecoder";
 import { IntentDecoder } from "./IntentDecoder";
@@ -49,7 +49,7 @@ describe("IntentDecoder", () => {
 
     const data = findProperty(result, "data");
     expect(data?.type).toBe("android.net.Uri");
-    expect((data?.value as DecodedValue).value).toBe("https://example.com/path");
+    expect((data!.value as DecodedValue).value).toBe("https://example.com/path");
 
     const component = findProperty(result, "component");
     expect(component?.type).toBe("android.content.ComponentName");
@@ -64,7 +64,7 @@ describe("IntentDecoder", () => {
     const result = decoder.decode(intent);
 
     const categories = findProperty(result, "categories");
-    const items = (categories?.value as DecodedValue).value as DecodedValue[];
+    const items = (categories!.value as DecodedValue).value as DecodedValue[];
     const names = items.map((item) => item.value);
 
     expect(names).toContain("android.intent.category.DEFAULT");
@@ -124,5 +124,3 @@ describe("IntentDecoder", () => {
     expect(extras?.value).toEqual({ greeting: { type: "java.lang.String", value: "hello world" } });
   });
 });
-
-export {};

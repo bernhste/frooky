@@ -1,8 +1,8 @@
 import type Java from "frida-java-bridge";
-import { Decoder } from "../../shared/decoders/baseDecoder";
-import { Decodable } from "../../shared/decoders/decodable";
-import { DecoderResolver } from "../../shared/decoders/decoderResolver";
-import { JavaDecoderName } from "../../shared/frookySettings";
+import type { Decoder } from "../../shared/decoders/baseDecoder";
+import type { Decodable } from "../../shared/decoders/decodable";
+import type { DecoderResolver } from "../../shared/decoders/decoderResolver";
+import type { JavaDecoderName } from "../../shared/frookySettings";
 import { JAVA_STRING } from "../jni";
 import { ArrayDecoder } from "./builtin/ArrayDecoder";
 import { Base64Decoder } from "./builtin/Base64Decoder";

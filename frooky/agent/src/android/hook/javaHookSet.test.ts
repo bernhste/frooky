@@ -1,16 +1,17 @@
 import Java from "frida-java-bridge";
-import { AgentContext } from "../../shared/hook/agentContext";
+import type { AgentContext } from "../../shared/hook/agentContext";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
-import { DecoderSettings } from "../../shared/frookySettings";
-import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
-import { isWaiting, Resolution } from "../../shared/hook/hookManager";
+import type { DecoderSettings } from "../../shared/frookySettings";
+import type { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
+import type { Resolution } from "../../shared/hook/hookManager";
+import { isWaiting } from "../../shared/hook/hookManager";
 import { normalizeInputParams } from "../../shared/inputParsing/inputDecodableTypes";
-import { InputParam } from "../../shared/inputParsing/inputDecodableTypes";
+import type { InputParam } from "../../shared/inputParsing/inputDecodableTypes";
 import { logger } from "../../shared/logger";
-import { PlatformStackTrace } from "../../shared/platformStackTrace";
+import type { PlatformStackTrace } from "../../shared/platformStackTrace";
 import { registerTestClass } from "../decoders/utils/registerTestClass";
-import { JavaHook } from "./javaHook";
-import { JavaHookEvent } from "./javaHookEvent";
+import type { JavaHook } from "./javaHook";
+import type { JavaHookEvent } from "./javaHookEvent";
 import { createTestHookManager } from "./testHookManager";
 
 const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };

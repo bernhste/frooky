@@ -48,8 +48,10 @@ jobs:
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The tag '$TAG' isn't a version like v1.2.3"; exit 1; }
           test -f "dist/frooky-$version-py3-none-any.whl" || { echo "::error::No wheel of version $version"; exit 1; }
           test -f "dist/frooky-$version.tar.gz" || { echo "::error::No sdist of version $version"; exit 1; }
+          # not `unzip | grep -q`: grep ends at the first match, and with pipefail the step then fails when unzip still writes
+          files="$(unzip -l "dist/frooky-$version-py3-none-any.whl")"
           for file in agent-android.js agent-ios.js version.json; do
-            unzip -l "dist/frooky-$version-py3-none-any.whl" | grep -q "frooky/agent/dist/$file" || { echo "::error::The wheel has no $file"; exit 1; }
+            grep -q "frooky/agent/dist/$file" <<< "$files" || { echo "::error::The wheel has no $file"; exit 1; }
           done
 
       - name: Publish to PyPI

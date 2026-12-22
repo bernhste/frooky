@@ -1,6 +1,6 @@
-import { Param } from "../../../shared/decoders/decodable";
-import { Hook } from "../../../shared/hook/hook";
-import { ObjcMethodSignature } from "../objcTypeEncoding";
+import type { Param } from "../../../shared/decoders/decodable";
+import type { Hook } from "../../../shared/hook/hook";
+import type { ObjcMethodSignature } from "../objcTypeEncoding";
 
 export type ObjcMethodType = "instance" | "class";
 

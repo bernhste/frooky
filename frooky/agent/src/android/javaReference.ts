@@ -1,5 +1,6 @@
 import Java from "frida-java-bridge";
-import { JniEnv, newByteArray } from "./jni";
+import type { JniEnv } from "./jni";
+import { newByteArray } from "./jni";
 
 // A local reference to a new `java.lang.String` or `byte[]`, for a hooked JNI function on the current thread, which releases
 // it when that function returns.

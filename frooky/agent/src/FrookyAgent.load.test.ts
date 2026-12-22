@@ -1,7 +1,7 @@
 import { FrookyAgent } from "./FrookyAgent";
 import { DEFAULT_HOOK_SETTINGS } from "./shared/defaultValues";
-import { Hook } from "./shared/hook/hook";
-import { HookManager, LaterHooks } from "./shared/hook/hookManager";
+import type { Hook } from "./shared/hook/hook";
+import type { HookManager, LaterHooks } from "./shared/hook/hookManager";
 import { normalizeInputParams } from "./shared/inputParsing/inputDecodableTypes";
 import { waitUntil } from "./shared/testSupport";
 import {

@@ -1,8 +1,8 @@
-import { NativeHook } from "../native/hook/nativeHook";
-import { Hook } from "../shared/hook/hook";
+import type { NativeHook } from "../native/hook/nativeHook";
+import type { Hook } from "../shared/hook/hook";
 import { isInApp } from "./appBundle";
-import { ObjcHook } from "./objc/hook/objcHook";
-import { SwiftHook } from "./swift/hook/swiftHook";
+import type { ObjcHook } from "./objc/hook/objcHook";
+import type { SwiftHook } from "./swift/hook/swiftHook";
 
 const GRAFTED_SECTION = /\.__FRIDA_DATA\d*\./;
 const GRAFTED_CODE_SECTION = /\.__FRIDA_TEXT\d*\./;

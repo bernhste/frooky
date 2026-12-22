@@ -1,15 +1,15 @@
-import { AgentContext } from "../../../shared/hook/agentContext";
+import type { AgentContext } from "../../../shared/hook/agentContext";
 import { DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
-import { SwiftHookDeclaration } from "../../../shared/hook/hookDeclaration";
+import type { SwiftHookDeclaration } from "../../../shared/hook/hookDeclaration";
 import { normalizeInputSwiftParams } from "../../../shared/inputParsing/inputSwiftHookCollection";
-import { CallerFilter } from "../../../shared/frookySettings";
+import type { CallerFilter } from "../../../shared/frookySettings";
 import { filteredCallCount } from "../../../shared/hook/hook";
 import { logger } from "../../../shared/logger";
-import { PlatformStackTrace } from "../../../shared/platformStackTrace";
+import type { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { untilHooked } from "../../../shared/testSupport";
 import { addressHashCode, sleepMilliseconds } from "../../../shared/utils";
-import { SwiftHook } from "./swiftHook";
-import { SwiftHookEvent } from "./swiftHookEvent";
+import type { SwiftHook } from "./swiftHook";
+import type { SwiftHookEvent } from "./swiftHookEvent";
 import { SwiftHookManager } from "./swiftHookManager";
 import {
   STRUCT,

@@ -1,6 +1,6 @@
 import { logger } from "../../shared/logger";
-import { ConstantSet } from "../../shared/decoders/constantNames";
-import { NativeConstantsPresetName, NativeBitmaskPresetName } from "../../shared/frookySettings";
+import type { ConstantSet } from "../../shared/decoders/constantNames";
+import type { NativeConstantsPresetName, NativeBitmaskPresetName } from "../../shared/frookySettings";
 
 // Syscall and libc constants from Linux UAPI/Bionic (a few O_* flags differ between arm64 and x86_64) and XNU/libSystem.
 type Arch = "arm64" | "x64";

@@ -212,8 +212,7 @@ stop_proc() {
 
   # shellcheck disable=SC2086
   kill $alive 2>/dev/null || true
-  local i
-  for i in {1..20}; do
+  for _ in {1..20}; do
     # shellcheck disable=SC2086
     kill -0 $alive 2>/dev/null || break
     sleep 0.1

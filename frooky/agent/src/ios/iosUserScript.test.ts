@@ -1,4 +1,5 @@
-import { runUserScript, UserScriptMessage } from "../shared/userScript";
+import type { UserScriptMessage } from "../shared/userScript";
+import { runUserScript } from "../shared/userScript";
 import { iosPlatform } from "./platform";
 
 async function outputOf(source: string): Promise<string[]> {

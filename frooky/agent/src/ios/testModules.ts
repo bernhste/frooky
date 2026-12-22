@@ -1,5 +1,5 @@
 import ObjC from "frida-objc-bridge";
-import { SwiftTypeKind } from "../shared/hook/hookDeclaration";
+import type { SwiftTypeKind } from "../shared/hook/hookDeclaration";
 import { compileNamePattern } from "../shared/namePattern";
 import { loadedObjcClassNames } from "./objc/objcClasses";
 

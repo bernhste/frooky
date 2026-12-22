@@ -8,7 +8,7 @@ import {
   swiftStructs,
 } from "frida-swift-bridge/abi";
 import { moduleRegistry } from "../../gum/moduleRegistry";
-import { SwiftTypeKind } from "../../shared/hook/hookDeclaration";
+import type { SwiftTypeKind } from "../../shared/hook/hookDeclaration";
 import { compileNamePattern } from "../../shared/namePattern";
 import { FROZEN_SWIFT_TYPES } from "./frozenSwiftTypes";
 

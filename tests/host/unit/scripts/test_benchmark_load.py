@@ -8,7 +8,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 
-from benchmark_load import AppHangs, stress_failure, with_timeout  # noqa: E402
+from benchmark_load import AppHangs, stress_failure, with_timeout
 
 PASSED = {"name": "native", "calls": 100, "eventsPerCall": 2, "recorded": 150, "dropped": 50, "longestWaitNs": 1e6, "callsAfterwards": 10, "recordedAfterwards": 20}
 
@@ -47,5 +47,5 @@ def test_with_timeout_returns_the_result_or_raises_the_error():
 
 
 def test_with_timeout_leaves_a_call_that_never_returns():
-    with pytest.raises(AppHangs, match="no result after 0.01 s"):
+    with pytest.raises(AppHangs, match=r"no result after 0\.01 s"):
         with_timeout(threading.Event().wait, 0.01)

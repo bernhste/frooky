@@ -1,6 +1,6 @@
 import { DEFAULT_DECODER_SETTINGS } from "../../shared/defaultValues";
-import { DecoderArgValues } from "../../shared/decoders/decoderArgs";
-import { DecoderSettings } from "../../shared/frookySettings";
+import type { DecoderArgValues } from "../../shared/decoders/decoderArgs";
+import type { DecoderSettings } from "../../shared/frookySettings";
 import { NativeDecoderResolver } from "./nativeDecoderResolver";
 
 const decode = (type: string, value: NativePointer, args?: DecoderArgValues, settings: Partial<DecoderSettings> = {}) =>
@@ -50,5 +50,3 @@ describe("NativeHexDecoder", () => {
     expect(decode("double", ptr("0xbff0000000000000"))).toBe("0xbff0000000000000");
   });
 });
-
-export {};

@@ -1,5 +1,5 @@
 import { DEFAULT_DECODER_SETTINGS } from "../../shared/defaultValues";
-import { FridaFundamentalType } from "./nativeFridaType";
+import type { FridaFundamentalType } from "./nativeFridaType";
 import { NativeValueDecoder } from "./nativeValueDecoder";
 
 const makeDecoder = (fridaType: FridaFundamentalType): NativeValueDecoder =>

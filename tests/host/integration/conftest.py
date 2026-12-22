@@ -1,4 +1,5 @@
 import contextlib
+import io
 import json
 import os
 import plistlib
@@ -311,7 +312,7 @@ def _matches_subset_pattern_recursive(event, pattern):
 
 
 def _iter_events(output_file_path):
-    with open(output_file_path, "r", encoding="utf8") as handle:
+    with open(output_file_path, encoding="utf8") as handle:
         for line in handle:
             try:
                 entry = json.loads(line)
@@ -440,12 +441,12 @@ def _build_options(platform, app_bundle_id):
         new_command_timeout=NEW_COMMAND_TIMEOUT,
     )
     if platform == "android":
-        options.app_package = app_bundle_id
-        options.app_activity = MAIN_ACTIVITY
+        options.set_capability("appium:appPackage", app_bundle_id)
+        options.set_capability("appium:appActivity", MAIN_ACTIVITY)
         if system_port := os.environ.get("APPIUM_SYSTEM_PORT"):
-            options.system_port = int(system_port)
+            options.set_capability("appium:systemPort", int(system_port))
     else:
-        options.bundle_id = app_bundle_id
+        options.set_capability("appium:bundleId", app_bundle_id)
         # Avoid Appium restarting a headless simulator (CI), while preserving an open Simulator window locally.
         if not IOS_FRIDA_DEVICE and not IOS_FRIDA_HOST and not _simulator_window_open():
             options.set_capability("appium:isHeadless", True)
@@ -487,6 +488,7 @@ def _new_session(options):
             if attempt == NEW_SESSION_RETRIES:
                 raise
             time.sleep(NEW_SESSION_RETRY_DELAY)
+    raise AssertionError("unreachable: the last attempt returns or raises")
 
 
 @pytest.fixture(scope="session")
@@ -611,6 +613,7 @@ def _on_device_app_id(platform, pid):
             device = frida.get_device_manager().add_remote_device(IOS_FRIDA_HOST)
             session = device.attach(IOS_FRIDA_TARGET or "Gadget")
         else:
+            assert IOS_FRIDA_DEVICE is not None
             device = frida.get_device(IOS_FRIDA_DEVICE, timeout=10)
             session = device.attach(int(pid))
         script = session.create_script(READ_IOS_BUNDLE_ID_JS)
@@ -703,6 +706,7 @@ class _IosSimulatorMastgLog:
         self._connected.wait(IOS_LOG_STREAM_START_TIMEOUT)
 
     def _read(self):
+        assert self._process.stdout is not None
         for line in self._process.stdout:
             self._connected.set()
             self._lines.append(line)
@@ -722,7 +726,7 @@ class _IosSimulatorMastgLog:
             self._process.kill()
 
 
-def _click_start(driver, locator, timeout=UI_TIMEOUT):
+def _click_start(driver, locator, timeout: float = UI_TIMEOUT):
     for attempt in (1, 2):
         try:
             WebDriverWait(driver, timeout).until(EC.element_to_be_clickable(locator)).click()
@@ -804,10 +808,12 @@ def _start_frooky(args, cwd):
         env={**os.environ, "PYTHONUNBUFFERED": "1"},
     )
     chunks = []
+    stdout = process.stdout
+    assert isinstance(stdout, io.BufferedReader)
 
     def _pump():
         with (cwd / FROOKY_LOG_NAME).open("a", encoding="utf8") as log:
-            for chunk in iter(lambda: process.stdout.read1(4096), b""):
+            for chunk in iter(lambda: stdout.read1(4096), b""):
                 text = chunk.decode("utf8", errors="replace")
                 chunks.append(text)
                 log.write(text)
@@ -994,7 +1000,7 @@ def run_frooky_on_waiting_gadget(platform, output_file_path, appium_drivers, act
         process, chunks, pump = _start_frooky(args, tmp_path)
         try:
             start = _start_button(platform, app_bundle_id)
-            _poll_until(lambda: process.poll() is not None or _ios_active_app_info(driver).get("bundleId") == app_bundle_id and driver.find_elements(*start), UI_TIMEOUT)
+            _poll_until(lambda: process.poll() is not None or (_ios_active_app_info(driver).get("bundleId") == app_bundle_id and driver.find_elements(*start)), UI_TIMEOUT)
             if process.poll() is None:
                 _run_mastg_test(driver, platform, app_bundle_id, process, chunks)
         finally:

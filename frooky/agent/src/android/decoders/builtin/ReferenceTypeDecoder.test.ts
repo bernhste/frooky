@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import { logTypeName } from "../../../shared/logTypeName";
 import { IntentDecoder } from "../android/content/IntentDecoder";

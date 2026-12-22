@@ -1,4 +1,4 @@
-import { Hook } from "../../shared/hook/hook";
+import type { Hook } from "../../shared/hook/hook";
 
 export interface NativeHook extends Hook {
   moduleName: string;

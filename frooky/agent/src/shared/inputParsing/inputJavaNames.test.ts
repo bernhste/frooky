@@ -1,4 +1,4 @@
-import { CallerFilter } from "../frookySettings";
+import type { CallerFilter } from "../frookySettings";
 import { compileCallerFilter } from "../hook/callerFilter";
 import {
   classNameCandidates,
@@ -182,5 +182,3 @@ describe("toJavaCallerFilter()", () => {
     expect(matches({ not: { equals: "a.Outer.Inner.run" } }, NESTED)).toBe(true);
   });
 });
-
-export {};

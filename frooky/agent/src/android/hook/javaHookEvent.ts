@@ -1,8 +1,9 @@
-import { DecodedArgs, DecodedValue } from "../../shared/decoders/decodedValue";
+import type { DecodedArgs, DecodedValue } from "../../shared/decoders/decodedValue";
 import { HookEvent } from "../../shared/event/hookEvent";
-import { MethodType } from "../../shared/hook/hook";
-import { HookStackTrace } from "../../shared/platformStackTrace";
-import { hookedClassName, JavaHook } from "./javaHook";
+import type { MethodType } from "../../shared/hook/hook";
+import type { HookStackTrace } from "../../shared/platformStackTrace";
+import type { JavaHook } from "./javaHook";
+import { hookedClassName } from "./javaHook";
 import { toJavaOutput } from "./javaOutputTypes";
 import { toJavaTypeName } from "../../shared/inputParsing/inputJavaNames";
 import { logTypeName } from "../../shared/logTypeName";
@@ -42,7 +43,7 @@ export class JavaHookEvent extends HookEvent {
     return this.hook.methodType;
   }
 
-  protected outputValues(fridaTypes: boolean): Pick<HookEvent, "argsIn" | "argsOut" | "returnValue"> {
+  protected override outputValues(fridaTypes: boolean): Pick<HookEvent, "argsIn" | "argsOut" | "returnValue"> {
     if (fridaTypes) return this;
     return {
       argsIn: this.argsIn?.map(toJavaOutput),

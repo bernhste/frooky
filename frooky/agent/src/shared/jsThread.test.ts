@@ -51,5 +51,3 @@ describe("jsThread", () => {
     });
   });
 });
-
-export {};

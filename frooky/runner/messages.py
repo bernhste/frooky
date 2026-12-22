@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Callable, Optional
+from collections.abc import Callable
 
 from .feed import Feed
 from .output import OutputWriter
@@ -20,11 +20,11 @@ def create_message_handler(
     output: OutputWriter,
     feed: Feed,
     print_events: Callable[[], bool],
-    on_progress: Optional[Callable[[dict], None]] = None,
-    on_crash: Optional[Callable[[dict], None]] = None,
-    on_batch: Optional[Callable[[], None]] = None,
-    on_received: Optional[Callable[[str], None]] = None,
-    on_self_termination: Optional[Callable[[dict], None]] = None,
+    on_progress: Callable[[dict], None] | None = None,
+    on_crash: Callable[[dict], None] | None = None,
+    on_batch: Callable[[], None] | None = None,
+    on_received: Callable[[str], None] | None = None,
+    on_self_termination: Callable[[dict], None] | None = None,
 ):
     def log_script_line(payload: dict) -> None:
         feed.log(payload.get("level", "info"), str(payload.get("text", "")), payload.get("script"))
@@ -32,7 +32,7 @@ def create_message_handler(
     def log_script_message(payload: dict) -> None:
         feed.log("info", str(payload.get("payload")), payload.get("script"))
 
-    handlers: dict[str, Optional[Callable[[dict], None]]] = {
+    handlers: dict[str, Callable[[dict], None] | None] = {
         "progress": on_progress,
         "crash": on_crash,
         "selfTermination": on_self_termination,
@@ -85,7 +85,7 @@ def create_message_handler(
     return on_message
 
 
-def create_log_handler(feed: Feed, source: Optional[str] = None, on_received: Optional[Callable[[str], None]] = None):
+def create_log_handler(feed: Feed, source: str | None = None, on_received: Callable[[str], None] | None = None):
     def on_log(level: str, text: str) -> None:
         if on_received:
             on_received("log")

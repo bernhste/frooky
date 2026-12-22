@@ -1,6 +1,6 @@
-import Java from "frida-java-bridge";
+import type Java from "frida-java-bridge";
 import { RecursiveDecoder } from "../../../../shared/decoders/recursiveDecoder";
-import { DecodedValue } from "../../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { DEFAULT_DECODER_SETTINGS } from "../../../../shared/defaultValues";
 import { GetterDecoder } from "../../builtin/GetterDecoder";
 import { BitmaskDecoder } from "../../builtin/BitmaskDecoder";
@@ -16,7 +16,8 @@ function getFlagsDecoder(): BitmaskDecoder {
 
 export class IntentDecoder extends RecursiveDecoder<Java.Wrapper> {
   readonly decoderName = "IntentDecoder";
-  readonly description = "Decodes an `android.content.Intent`: its getters (action, data, component, extras, ...) and its flags as `FLAG_*` names.";
+  override readonly description =
+    "Decodes an `android.content.Intent`: its getters (action, data, component, extras, ...) and its flags as `FLAG_*` names.";
 
   private readonly getterDecoder = new GetterDecoder(
     { type: "android.content.Intent", settings: this.settings },
@@ -30,7 +31,7 @@ export class IntentDecoder extends RecursiveDecoder<Java.Wrapper> {
 
     const flags = properties.find((property) => property.name === "flags");
     if (flags) {
-      flags.value = getFlagsDecoder().decode(flags.value as unknown as Java.Wrapper).value;
+      flags.value = getFlagsDecoder().decode(flags.value).value;
     }
 
     return {

@@ -1,19 +1,20 @@
-import { AgentContext } from "../../shared/hook/agentContext";
-import { Decoder } from "../../shared/decoders/baseDecoder";
-import { DecodedValue } from "../../shared/decoders/decodedValue";
-import { DecoderArgValues } from "../../shared/decoders/decoderArgs";
-import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
-import { DecoderSettings, HookSettings, SetValue } from "../../shared/frookySettings";
-import { InputParam, normalizeInputParams, normalizeInputReturn } from "../../shared/inputParsing/inputDecodableTypes";
-import { InputReturn } from "../../shared/inputParsing/inputDecodableTypes";
-import { Resolution } from "../../shared/hook/hookManager";
+import type { AgentContext } from "../../shared/hook/agentContext";
+import type { Decoder } from "../../shared/decoders/baseDecoder";
+import type { DecodedValue } from "../../shared/decoders/decodedValue";
+import type { DecoderArgValues } from "../../shared/decoders/decoderArgs";
+import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
+import type { HookSettings, SetValue } from "../../shared/frookySettings";
+import type { InputParam } from "../../shared/inputParsing/inputDecodableTypes";
+import { normalizeInputParams, normalizeInputReturn } from "../../shared/inputParsing/inputDecodableTypes";
+import type { InputReturn } from "../../shared/inputParsing/inputDecodableTypes";
 import { logger } from "../../shared/logger";
-import { PlatformStackTrace } from "../../shared/platformStackTrace";
+import type { PlatformStackTrace } from "../../shared/platformStackTrace";
 import { canCompileCModule, describeWithCModule, LIBC } from "../../shared/testSupport";
-import { NativeHook } from "./nativeHook";
-import { NativeHookEvent } from "./nativeHookEvent";
+import type { NativeHook } from "./nativeHook";
+import type { NativeHookEvent } from "./nativeHookEvent";
 import { NativeHookManager } from "./nativeHookManager";
-import { BitsSource, JavaReferenceBuilder, nativeSetValue, NativeSetValue } from "./nativeSetValue";
+import type { BitsSource, JavaReferenceBuilder, NativeSetValue } from "./nativeSetValue";
+import { nativeSetValue } from "./nativeSetValue";
 
 const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
 
@@ -43,7 +44,7 @@ const cm = canCompileCModule
 
 // Can't decode the value that a test sets.
 class FailingNativeHookManager extends NativeHookManager {
-  protected decodeValue(decoder: Decoder<NativePointer>, value: NativePointer, what: string, args?: DecoderArgValues): DecodedValue {
+  protected override decodeValue(decoder: Decoder<NativePointer>, value: NativePointer, what: string, args?: DecoderArgValues): DecodedValue {
     if (value.equals(ptr(99))) throw new Error("can't decode 99");
     return super.decodeValue(decoder, value, what, args);
   }
@@ -55,9 +56,9 @@ async function setup(Manager = NativeHookManager) {
   const manager = new Manager(stackTrace, agent);
   const installed: NativeHook[] = [];
   // A resolved hook of a real export, whose address is then pointed at the CModule's function.
-  const [base] = (await manager.resolveHooks([
+  const [base] = await manager.resolveHooks([
     { module: LIBC, symbol: "atoi", hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS },
-  ])) as Resolution<NativeHook[] | null>[];
+  ]);
   const resolved = (await base) as NativeHook[];
 
   function hookAt(symbol: string, params?: InputParam[], returns?: InputReturn, hookSettings: Partial<HookSettings> = {}): void {
@@ -79,8 +80,6 @@ async function setup(Manager = NativeHookManager) {
 
   return { manager, events, hookAt, cleanup };
 }
-
-const returnSettings = (settings: DecoderSettings): DecoderSettings => ({ ...DEFAULT_DECODER_SETTINGS, ...settings });
 
 describeWithCModule("NativeHookManager with 'set'", () => {
   it("sets an int argument, so the function returns it", async () => {

@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { ByteFormat } from "../../../shared/frookySettings";
+import type { ByteFormat } from "../../../shared/frookySettings";
 import { logger } from "../../../shared/logger";
 import { formatBytes, readBytesLimited } from "../../../shared/bytes";
 import { formatHashCode } from "../../../shared/utils";

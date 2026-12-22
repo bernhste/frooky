@@ -1,7 +1,8 @@
 import { JS_THREAD_POLL_MS } from "../shared/jsThread";
-import { PlatformStackTrace } from "../shared/platformStackTrace";
+import type { PlatformStackTrace } from "../shared/platformStackTrace";
 import { canCompileCModule, describeWithCModule, itOnAndroid, waitUntil } from "../shared/testSupport";
-import { SelfTerminationReport, Terminator, watchSelfTermination } from "./selfTermination";
+import type { SelfTerminationReport, Terminator } from "./selfTermination";
+import { watchSelfTermination } from "./selfTermination";
 
 const SIGKILL = 9;
 const fakeStackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: ["com.example.App.check (App.kt:1)"], nativeStackTrace: [] }) };

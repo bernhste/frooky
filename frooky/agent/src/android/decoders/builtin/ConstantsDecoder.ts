@@ -1,12 +1,12 @@
-import Java from "frida-java-bridge";
+import type Java from "frida-java-bridge";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
-import { DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { configClassConstants } from "../utils/decodeConstants";
 import { logTypeName } from "../../../shared/logTypeName";
 
 export class ConstantsDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "ConstantsDecoder";
-  readonly description =
+  override readonly description =
     "Decodes a value to the name of the matching constant: of the ones given, or else of the `static final` constants of the given `class` or of the hooked class, e.g. `1` to `ENCRYPT_MODE` for `Cipher.init()`.";
 
   private readonly configNames = this.settings.decoderOptions?.constants && this.nameByConfigValue(this.settings.decoderOptions.constants);

@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { PrepareCalls, RunOnThread, StressCase } from "./harness";
+import type { PrepareCalls, RunOnThread, StressCase } from "./harness";
 import { callThroughLfind } from "./nativeCases";
 
 const MARKER = "frooky-stress";

@@ -1,8 +1,10 @@
 import ObjC from "frida-objc-bridge";
-import { Metadata, metadataFor } from "frida-swift-bridge/abi";
+import type { Metadata } from "frida-swift-bridge/abi";
+import { metadataFor } from "frida-swift-bridge/abi";
 import { bytesToString } from "../../../shared/bytes";
 import { instanceFromJSNoJit } from "./swiftBridging";
-import { plainReaderOf, SwiftArray, SwiftData, SwiftHashTable } from "./swiftMemoryReaders";
+import type { SwiftHashTable } from "./swiftMemoryReaders";
+import { plainReaderOf, SwiftArray, SwiftData } from "./swiftMemoryReaders";
 import { optionalMetadata, swiftMetadata, tupleMetadata, withAppValue } from "./swiftTestValues";
 
 const arrayMetadata = (element: string | Metadata, type = "Swift.Array") =>
@@ -17,7 +19,7 @@ function dataFromNSData(text: string): NativePointer {
     ["pointer"],
   );
   const nsData = ObjC.classes.NSString.stringWithString_(text).dataUsingEncoding_(4).retain();
-  const [first, second] = fromNSData(nsData.handle) as [NativePointer, NativePointer];
+  const [first, second] = fromNSData(nsData.handle);
   const data = Memory.alloc(16).writePointer(first);
   data.add(8).writePointer(second);
   return data;

@@ -1,10 +1,10 @@
 import { FrookyAgent } from "../src/FrookyAgent";
-import { BaseEvent } from "../src/shared/event/baseEvent";
+import type { BaseEvent } from "../src/shared/event/baseEvent";
 import { serializeEvents } from "../src/shared/event/eventSender";
-import { PlatformSpec } from "../src/shared/entryPoint";
-import { InputFrookyConfig } from "../src/shared/frookyConfig";
+import type { PlatformSpec } from "../src/shared/entryPoint";
+import type { InputFrookyConfig } from "../src/shared/frookyConfig";
 import { HookManager } from "../src/shared/hook/hookManager";
-import { InputSettings } from "../src/shared/inputParsing/inputSettings";
+import type { InputSettings } from "../src/shared/inputParsing/inputSettings";
 import { sleepMilliseconds } from "../src/shared/utils";
 import { CLOCK_MONOTONIC, clockReader } from "./clock";
 
@@ -181,7 +181,7 @@ export function endToEndCases(
   let decodes: DecodedValues | undefined;
   const hooked = steps.map((step) => {
     decodes = step.decodes ?? decodes;
-    settings = { ...settings, ...step.settings } as InputSettings;
+    settings = { ...settings, ...step.settings };
     declaration = { ...declaration, ...step.declaration };
     return { name: step.name, calls: "recorded" as const, config: configOf(settings, declaration), decodes };
   });

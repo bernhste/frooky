@@ -1,7 +1,7 @@
 import Java from "frida-java-bridge";
 import { nativeStackFrames } from "../gum/nativeStackTrace";
-import { CallerFilter, HookSettings } from "../shared/frookySettings";
-import { HookStackTrace, PlatformStackTrace, StackTraceRequest } from "../shared/platformStackTrace";
+import type { CallerFilter, HookSettings } from "../shared/frookySettings";
+import type { HookStackTrace, PlatformStackTrace, StackTraceRequest } from "../shared/platformStackTrace";
 import { compileCallerFilter } from "../shared/hook/callerFilter";
 import { enterHookCode, leaveHookCode } from "../shared/hook/hookCodeGuard";
 import { FilterMismatchError } from "../shared/utils";

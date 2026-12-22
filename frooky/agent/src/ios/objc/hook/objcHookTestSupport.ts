@@ -1,14 +1,16 @@
 import ObjC from "frida-objc-bridge";
-import { AgentContext } from "../../../shared/hook/agentContext";
+import type { AgentContext } from "../../../shared/hook/agentContext";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
-import { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
-import { isWaiting, Resolution } from "../../../shared/hook/hookManager";
+import type { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
+import type { Resolution } from "../../../shared/hook/hookManager";
+import { isWaiting } from "../../../shared/hook/hookManager";
 import { logger } from "../../../shared/logger";
-import { PlatformStackTrace } from "../../../shared/platformStackTrace";
+import type { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { untilHooked } from "../../../shared/testSupport";
-import { ObjcHook } from "./objcHook";
-import { ObjcHookEvent } from "./objcHookEvent";
-import { ObjcHookManager, ObjcHookOptions } from "./objcHookManager";
+import type { ObjcHook } from "./objcHook";
+import type { ObjcHookEvent } from "./objcHookEvent";
+import type { ObjcHookOptions } from "./objcHookManager";
+import { ObjcHookManager } from "./objcHookManager";
 
 export const CLASS_NAME = "FrookyObjcHookManagerTest";
 // swizzles every method that can be, also where the Interceptor works, e.g. in the iOS Simulator

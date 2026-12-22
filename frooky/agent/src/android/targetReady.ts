@@ -1,9 +1,9 @@
 import Java from "frida-java-bridge";
-import { HoldBackContext } from "../shared/hook/agentContext";
+import type { HoldBackContext } from "../shared/hook/agentContext";
 import { setTimeoutOnJsThread } from "../shared/jsThread";
 import { logger } from "../shared/logger";
-import { Readiness } from "../shared/platform";
-import { JavaHookManager } from "./hook/javaHookManager";
+import type { Readiness } from "../shared/platform";
+import type { JavaHookManager } from "./hook/javaHookManager";
 
 // Bionic sem_t is 16 bytes.
 const SEM_SIZE = 16;

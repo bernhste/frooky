@@ -1,6 +1,6 @@
 import { DEFAULT_DECODER_SETTINGS } from "../../shared/defaultValues";
-import { NativeBitmaskPresetName } from "../../shared/frookySettings";
-import { DecoderSettings } from "../../shared/frookySettings";
+import type { NativeBitmaskPresetName } from "../../shared/frookySettings";
+import type { DecoderSettings } from "../../shared/frookySettings";
 import { decodeBitmask } from "../../shared/decoders/constantNames";
 import { itOnAndroid, onAndroid } from "../../shared/testSupport";
 import { presetConstants } from "./nativeConstantPresets";

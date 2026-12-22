@@ -1,6 +1,6 @@
 import Java from "frida-java-bridge";
 import { Decoder } from "../../../../shared/decoders/baseDecoder";
-import { DecodedValue } from "../../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { formatBytes } from "../../../../shared/bytes";
 import { inLocalFrame, newByteArray, readByteArray } from "../../../jni";
 import { wrapReference } from "../../utils/javaReferences";
@@ -8,7 +8,7 @@ import { borrowAs, decodeFields, useJavaClass } from "../../utils/javaValues";
 
 export class ByteBufferDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "ByteBufferDecoder";
-  readonly description =
+  override readonly description =
     "Decodes a `java.nio.ByteBuffer`: position, limit, capacity and the remaining bytes according to `byteFormat`, up to `maxLength` bytes, without moving its position.";
 
   decode(value: Java.Wrapper): DecodedValue {

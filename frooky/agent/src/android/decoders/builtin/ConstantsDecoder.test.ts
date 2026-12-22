@@ -1,6 +1,6 @@
 import Java from "frida-java-bridge";
 import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
-import { DecoderOptions } from "../../../shared/frookySettings";
+import type { DecoderOptions } from "../../../shared/frookySettings";
 import { logger } from "../../../shared/logger";
 import { JavaDecoderResolver } from "../javaDecoderResolver";
 import { ConstantsDecoder } from "./ConstantsDecoder";

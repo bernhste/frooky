@@ -1,4 +1,4 @@
-import { ArgFilter } from "../frookySettings";
+import type { ArgFilter } from "../frookySettings";
 import { compileArgFilter } from "./argFilter";
 
 function matches(filter: ArgFilter, value: unknown): boolean {

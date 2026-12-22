@@ -1,17 +1,17 @@
 import Java from "frida-java-bridge";
-import { FrookyAgent } from "../../FrookyAgent";
+import type { FrookyAgent } from "../../FrookyAgent";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
-import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
+import type { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { normalizeInputParams } from "../../shared/inputParsing/inputDecodableTypes";
-import { HookSettings } from "../../shared/frookySettings";
+import type { HookSettings } from "../../shared/frookySettings";
 import { logger } from "../../shared/logger";
-import { PlatformStackTrace } from "../../shared/platformStackTrace";
+import type { PlatformStackTrace } from "../../shared/platformStackTrace";
 import { formatHashCode } from "../../shared/utils";
 import { registerTestClass } from "../decoders/utils/registerTestClass";
 import { waitUntil } from "../../shared/testSupport";
 import { AndroidStackTrace } from "../androidStackTrace";
-import { JavaHook } from "./javaHook";
-import { JavaHookEvent } from "./javaHookEvent";
+import type { JavaHook } from "./javaHook";
+import type { JavaHookEvent } from "./javaHookEvent";
 import { createTestHookManager } from "./testHookManager";
 import { stackTrace, resultsOf, identityHashCode, javaHook } from "./javaHookTestSupport";
 

@@ -1,7 +1,7 @@
 import Java from "frida-java-bridge";
 import { MAX_DEPTH_MARKER } from "../../../../shared/decoders/recursiveDecoder";
 import { DEFAULT_DECODER_SETTINGS } from "../../../../shared/defaultValues";
-import { DecodedValue } from "../../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { ReferenceTypeDecoder } from "../../builtin/ReferenceTypeDecoder";
 import { BundleDecoder } from "./BundleDecoder";
 
@@ -259,5 +259,3 @@ describe("BundleDecoder", () => {
     });
   });
 });
-
-export {};

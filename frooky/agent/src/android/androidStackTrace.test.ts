@@ -1,10 +1,10 @@
 import Java from "frida-java-bridge";
 import { nativeStackFrames } from "../gum/nativeStackTrace";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
-import { CallerFilter, HookSettings } from "../shared/frookySettings";
+import type { CallerFilter, HookSettings } from "../shared/frookySettings";
 import { normalizeJavaHook } from "../shared/inputParsing/inputJavaHookCollection";
 import { enterHookCode, leaveHookCode } from "../shared/hook/hookCodeGuard";
-import { UnsafeContext } from "../shared/platformStackTrace";
+import type { UnsafeContext } from "../shared/platformStackTrace";
 import { FilterMismatchError } from "../shared/utils";
 import { untilHooked, waitUntil } from "../shared/testSupport";
 import { AndroidStackTrace, areStacksRead, currentStackNumber, formatJavaFrames, formatStackTraceElement, readJavaStack } from "./androidStackTrace";
@@ -183,8 +183,6 @@ describe("AndroidStackTrace.build() with a callerFilter", () => {
   });
 });
 
-export {};
-
 describe("AndroidStackTrace.build() with Java frames", () => {
   const buildOnMainThread = () =>
     onMainThread(() => AndroidStackTrace.build({ ...settings, javaStackTrace: true, maxStackFrames: 2 }, { filterCallers: false }));
@@ -288,13 +286,14 @@ describe("AndroidStackTrace.build() with Java frames", () => {
     });
     try {
       await untilHooked(
-        () =>
-          onMainThread(() => {
+        () => {
+          void onMainThread(() => {
             const ht = Java.use("android.os.HandlerThread").$new("frooky-stack-cap", markerPriority);
             ht.start();
             ht.quit();
             ht.join();
-          }),
+          });
+        },
         () => built !== undefined,
       );
     } finally {

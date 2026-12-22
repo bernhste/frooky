@@ -1,10 +1,11 @@
-import { AgentContext } from "../../shared/hook/agentContext";
+import type { AgentContext } from "../../shared/hook/agentContext";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
-import { NativeOffsetHookDeclaration, NativeSymbolHookDeclaration } from "../../shared/hook/hookDeclaration";
-import { PlatformStackTrace } from "../../shared/platformStackTrace";
+import type { NativeOffsetHookDeclaration, NativeSymbolHookDeclaration } from "../../shared/hook/hookDeclaration";
+import type { PlatformStackTrace } from "../../shared/platformStackTrace";
 import { sleepMilliseconds } from "../../shared/utils";
-import { NativeHook } from "./nativeHook";
-import { isWaiting, LaterHooks, Resolution, Waiting } from "../../shared/hook/hookManager";
+import type { NativeHook } from "./nativeHook";
+import type { LaterHooks, Resolution, Waiting } from "../../shared/hook/hookManager";
+import { isWaiting } from "../../shared/hook/hookManager";
 import { canCompileCModule, ERRNO_LOCATION, LIBC, moduleDefining, onAndroid } from "../../shared/testSupport";
 
 // resolveHooks() installs nothing, so it can run against always-loaded exports of the C library like atoi

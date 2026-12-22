@@ -1,6 +1,6 @@
 import Java from "frida-java-bridge";
-import { DecoderName } from "../../shared/frookySettings";
-import { Decodable } from "../../shared/decoders/decodable";
+import type { DecoderName } from "../../shared/frookySettings";
+import type { Decodable } from "../../shared/decoders/decodable";
 import { DEFAULT_DECODER_SETTINGS } from "../../shared/defaultValues";
 import { ArrayDecoder } from "./builtin/ArrayDecoder";
 import { BitmaskDecoder } from "./builtin/BitmaskDecoder";
@@ -82,7 +82,7 @@ describe("JavaDecoderResolver", () => {
 
     it("throws a descriptive error when settings.decoder names an unregistered decoder", () => {
       const call = () => JavaDecoderResolver.resolveDecoder(decodableOf("int", "not.a.real.Decoder" as DecoderName));
-      expect(call).toThrow("not.a.real.Decoder" as DecoderName);
+      expect(call).toThrow("not.a.real.Decoder");
     });
 
     it("resolves '[B' to ByteArrayDecoder and other JNI array types to ArrayDecoder", () => {

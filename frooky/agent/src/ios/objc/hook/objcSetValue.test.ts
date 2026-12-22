@@ -1,20 +1,24 @@
 import ObjC from "frida-objc-bridge";
-import { AgentContext } from "../../../shared/hook/agentContext";
-import { Decoder } from "../../../shared/decoders/baseDecoder";
-import { DecodedValue } from "../../../shared/decoders/decodedValue";
-import { DecoderArgValues } from "../../../shared/decoders/decoderArgs";
+import type { AgentContext } from "../../../shared/hook/agentContext";
+import type { Decoder } from "../../../shared/decoders/baseDecoder";
+import type { DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { DecoderArgValues } from "../../../shared/decoders/decoderArgs";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
-import { DecoderSettings, SetValue } from "../../../shared/frookySettings";
-import { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
-import { isWaiting, Resolution } from "../../../shared/hook/hookManager";
-import { InputParam, normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
+import type { DecoderSettings, SetValue } from "../../../shared/frookySettings";
+import type { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
+import type { Resolution } from "../../../shared/hook/hookManager";
+import { isWaiting } from "../../../shared/hook/hookManager";
+import type { InputParam } from "../../../shared/inputParsing/inputDecodableTypes";
+import { normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
 import { logger } from "../../../shared/logger";
-import { PlatformStackTrace } from "../../../shared/platformStackTrace";
+import type { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { untilHooked } from "../../../shared/testSupport";
-import { ObjcHook } from "./objcHook";
-import { ObjcHookEvent } from "./objcHookEvent";
-import { objcSetSource, ObjcSetSource } from "./objcSetValue";
-import { ObjcHookManager, ObjcHookOptions } from "./objcHookManager";
+import type { ObjcHook } from "./objcHook";
+import type { ObjcHookEvent } from "./objcHookEvent";
+import type { ObjcSetSource } from "./objcSetValue";
+import { objcSetSource } from "./objcSetValue";
+import type { ObjcHookOptions } from "./objcHookManager";
+import { ObjcHookManager } from "./objcHookManager";
 
 const CLASS_NAME = "FrookyObjcSetTest";
 const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
@@ -81,7 +85,7 @@ const returns = (settings: Partial<DecoderSettings>) => ({ returns: { ...DEFAULT
 
 // Can't decode the value that a test sets.
 class FailingObjcHookManager extends ObjcHookManager {
-  protected decodeValue(decoder: Decoder<NativePointer>, value: NativePointer, what: string, args?: DecoderArgValues): DecodedValue {
+  protected override decodeValue(decoder: Decoder<NativePointer>, value: NativePointer, what: string, args?: DecoderArgValues): DecodedValue {
     if (value.equals(ptr(99))) throw new Error("can't decode 99");
     return super.decodeValue(decoder, value, what, args);
   }

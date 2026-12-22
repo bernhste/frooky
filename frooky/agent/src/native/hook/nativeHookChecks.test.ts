@@ -1,12 +1,13 @@
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
-import { InputFrookyConfig } from "../../shared/frookyConfig";
-import { FrookySettings } from "../../shared/frookySettings";
-import { NativeHookDeclaration } from "../../shared/hook/hookDeclaration";
+import type { InputFrookyConfig } from "../../shared/frookyConfig";
+import type { FrookySettings } from "../../shared/frookySettings";
+import type { NativeHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { normalizeKindHooks } from "../../shared/hook/hookKind";
-import { InputNativeHookCollection } from "../../shared/inputParsing/inputNativeHookCollection";
+import type { InputNativeHookCollection } from "../../shared/inputParsing/inputNativeHookCollection";
 import { logger } from "../../shared/logger";
-import { CURRENT_PLATFORM, TargetPlatform } from "../../shared/platform";
-import { PlatformStackTrace } from "../../shared/platformStackTrace";
+import type { TargetPlatform } from "../../shared/platform";
+import { CURRENT_PLATFORM } from "../../shared/platform";
+import type { PlatformStackTrace } from "../../shared/platformStackTrace";
 import { moduleDefining } from "../../shared/testSupport";
 import { nativeHookKind } from "../nativeHookKind";
 import { applyBlockedFunctions, isLibcModule } from "./nativeHookChecks";
@@ -394,5 +395,3 @@ describe("native hook checks on this process's platform", () => {
     }
   });
 });
-
-export {};

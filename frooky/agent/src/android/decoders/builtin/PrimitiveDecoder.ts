@@ -1,11 +1,11 @@
 import type Java from "frida-java-bridge";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
-import { DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { truncateString } from "../../../shared/utils";
 
 export class PrimitiveDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "PrimitiveDecoder";
-  readonly description =
+  override readonly description =
     "Passes Java primitives and strings through as JSON values; `long` becomes a decimal string to keep its 64-bit precision, and a string is cut after `maxLength` characters.";
 
   decode(value: Java.Wrapper): DecodedValue {

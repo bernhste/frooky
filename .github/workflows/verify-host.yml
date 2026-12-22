@@ -56,6 +56,10 @@ jobs:
         run: python3 scripts/check.py typecheck
 
       # the remaining checks run after a failed one, so a single run reports all of them
+      - name: Lint agent (oxlint)
+        if: ${{ !cancelled() }}
+        run: python3 scripts/check.py oxlint
+
       - name: Check formatting (Prettier)
         if: ${{ !cancelled() }}
         run: python3 scripts/check.py prettier

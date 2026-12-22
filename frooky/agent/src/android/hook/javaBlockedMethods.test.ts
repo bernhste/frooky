@@ -1,5 +1,6 @@
 import { DEFAULT_FROOKY_SETTINGS } from "../../shared/defaultValues";
-import { InputJavaHookCollection, normalizeJavaHook } from "../../shared/inputParsing/inputJavaHookCollection";
+import type { InputJavaHookCollection } from "../../shared/inputParsing/inputJavaHookCollection";
+import { normalizeJavaHook } from "../../shared/inputParsing/inputJavaHookCollection";
 import { logger } from "../../shared/logger";
 import { filterBlockedMethods } from "./javaBlockedMethods";
 

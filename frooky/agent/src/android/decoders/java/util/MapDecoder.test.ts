@@ -1,6 +1,6 @@
 import Java from "frida-java-bridge";
 import { MAX_DEPTH_MARKER } from "../../../../shared/decoders/recursiveDecoder";
-import { DecodedValue } from "../../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { DEFAULT_DECODER_SETTINGS } from "../../../../shared/defaultValues";
 import { MapDecoder } from "./MapDecoder";
 

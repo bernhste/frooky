@@ -14,6 +14,7 @@ SCRIPTS = Path(__file__).resolve().parents[4] / "scripts"
 # The script imports _devices from its own folder.
 sys.path.insert(0, str(SCRIPTS))
 spec = importlib.util.spec_from_file_location("prepare_android_devices", SCRIPTS / "prepare_android_devices.py")
+assert spec is not None and spec.loader is not None
 prepare = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(prepare)
 
@@ -100,7 +101,7 @@ class TestEnsureInstalled:
             return MagicMock(returncode=0)
 
         with patch.object(prepare, "download", return_value=local), patch.object(prepare, "adb", side_effect=push) as adb:
-            path, message = device.ensure_installed("17.31.0")
+            _, message = device.ensure_installed("17.31.0")
 
         assert adb.call_args.args[1:] == ("push", str(local), "/data/local/tmp/frida-server-17.31.0")
         assert message.startswith("installed")

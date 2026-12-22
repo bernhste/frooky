@@ -1,4 +1,5 @@
-import { runUserScript, UserScriptBridge, UserScriptMessage } from "./userScript";
+import type { UserScriptBridge, UserScriptMessage } from "./userScript";
+import { runUserScript } from "./userScript";
 
 class ClassFactory {
   static get(loader: string) {

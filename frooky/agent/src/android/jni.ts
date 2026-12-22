@@ -22,6 +22,8 @@ export type JniEnv = {
   newGlobalRef(reference: NativePointer): NativePointer;
   deleteGlobalRef(reference: NativePointer): void;
   getMethodId(classRef: NativePointer, name: string, signature: string): NativePointer;
+  // A method of frida-java-bridge's Env with this name, not a constructor signature.
+  // oxlint-disable-next-line typescript/no-misused-new
   constructor(argTypes: string[]): NativeFunction<NativePointer, NativePointer[]>;
   getStaticMethodId(classRef: NativePointer, name: string, signature: string): NativePointer;
   staticVaMethod(returnType: string, argTypes: string[]): NativeFunction<number, NativePointer[]>;

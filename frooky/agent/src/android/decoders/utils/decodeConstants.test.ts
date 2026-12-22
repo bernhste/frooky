@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { DecoderOptions } from "../../../shared/frookySettings";
+import type { DecoderOptions } from "../../../shared/frookySettings";
 import { logger } from "../../../shared/logger";
 import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import { classConstants, configClassConstants, decodeConstantValues } from "./decodeConstants";
@@ -65,7 +65,7 @@ describe("javaConstants", () => {
     it("should match a pattern with `*` anywhere, e.g. at the start", () => {
       const constants = decodeConstantValues("javax.crypto.Cipher", "*_MODE");
 
-      expect(constants.map(({ name }) => name).sort()).toEqual(["DECRYPT_MODE", "ENCRYPT_MODE", "UNWRAP_MODE", "WRAP_MODE"]);
+      expect(constants.map(({ name }) => name!).sort()).toEqual(["DECRYPT_MODE", "ENCRYPT_MODE", "UNWRAP_MODE", "WRAP_MODE"]);
     });
 
     it("should look a class up through the class loader of `visibleTo` if the default class loader doesn't have it", () => {
@@ -122,7 +122,7 @@ describe("javaConstants", () => {
       declaringClass,
       settings: { ...DEFAULT_DECODER_SETTINGS, decoderOptions: config },
     });
-    const names = (constants: { name?: string }[]) => constants.map(({ name }) => name).sort();
+    const names = (constants: { name?: string }[]) => constants.map(({ name }) => name!).sort();
 
     it("should read decoderOptions.class, else the hooked class, filtered by decoderOptions.fields", () => {
       expect(names(configClassConstants(decodable({ fields: "*_MODE" }, "javax.crypto.Cipher")))).toEqual([

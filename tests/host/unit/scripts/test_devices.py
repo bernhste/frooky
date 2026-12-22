@@ -204,12 +204,12 @@ class TestAppiumRestartGadget:
 
         driver = MagicMock()
         driver.activate_app.side_effect = WebDriverException("not installed")
-        with patch("appium.webdriver.Remote", return_value=driver), pytest.raises(RuntimeError, match="could not activate a.b on emulator-5554: not installed"):
+        with patch("appium.webdriver.Remote", return_value=driver), pytest.raises(RuntimeError, match=r"could not activate a\.b on emulator-5554: not installed"):
             _appium.appium_restart_app("http://127.0.0.1:4723", device, "a.b")
         assert driver.activate_app.call_count == 2
 
         driver.activate_app.side_effect = HTTPError("timed out")
-        with patch("appium.webdriver.Remote", return_value=driver), pytest.raises(RuntimeError, match="stopped answering .* timed out"):
+        with patch("appium.webdriver.Remote", return_value=driver), pytest.raises(RuntimeError, match=r"stopped answering .* timed out"):
             _appium.appium_restart_app("http://127.0.0.1:4723", device, "a.b")
         assert driver.quit.call_count == 2
 
@@ -296,7 +296,7 @@ class TestInstallAndDeleteDevices:
             appium_udid="SIM-UDID-1234",
         )
         with patch.object(_device_apps, "IOS_TARGET_APPS_DIR", tmp_path):
-            with pytest.raises(SystemExit, match="target_apps.py build -p ios --gadget"):
+            with pytest.raises(SystemExit, match=r"target_apps\.py build -p ios --gadget"):
                 _device_apps._install_ios_devices([sim], ["value-passing"])
 
             (tmp_path / "dist" / "value-passing.app").mkdir(parents=True)
@@ -356,7 +356,7 @@ class TestAgentTestCommand:
 
         with (
             patch.object(_device_tests, "android_installed_apps", return_value={"com.android.settings"}),
-            pytest.raises(RuntimeError, match="value_passing_java.frooky.target.app is not installed on emulator-5554"),
+            pytest.raises(RuntimeError, match=r"value_passing_java\.frooky\.target\.app is not installed on emulator-5554"),
         ):
             _device_tests._agent_test_command(android, "http://127.0.0.1:4723")
 
@@ -450,7 +450,7 @@ class TestAgentTestCommand:
         max_active_android = 0
         lock = threading.Lock()
 
-        def fake_run(_cmd, *, env=None, **_kwargs):
+        def fake_run(_cmd, *, env, **_kwargs):
             nonlocal active_android, max_active_android
             serial = env.get("ANDROID_SERIAL")
             if serial:
@@ -881,7 +881,7 @@ class TestConfiguredDeviceRuns:
             assert _device_selection.ready_appium_url(parse_args("restart"), self.iphone) == bridge.return_value.url
         reachable.assert_called_once_with("http://192.0.2.10:8100")
         bridge.assert_called_once_with("http://192.0.2.10:8100")
-        with patch.object(_device_selection, "appium_reachable", return_value=False), pytest.raises(RuntimeError, match="WebDriverAgent not reachable at http://192.0.2.10:8100"):
+        with patch.object(_device_selection, "appium_reachable", return_value=False), pytest.raises(RuntimeError, match=r"WebDriverAgent not reachable at http://192\.0\.2\.10:8100"):
             _device_selection.ready_appium_url(parse_args("restart"), self.iphone)
 
     @pytest.mark.parametrize(("command", "run"), [("test-agent", "cmd_test_agent"), ("test-integration", "cmd_test_integration")])
@@ -973,7 +973,7 @@ class TestWdaBridge:
         calls: list[tuple[str, str, object]] = []
 
         class FakeWda(BaseHTTPRequestHandler):
-            def log_message(self, *_args):
+            def log_message(self, format, *args):
                 pass
 
             def _answer(self):

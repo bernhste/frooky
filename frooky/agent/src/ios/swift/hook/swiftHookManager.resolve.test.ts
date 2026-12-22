@@ -1,12 +1,13 @@
 import Swift from "frida-swift-bridge";
-import { AgentContext } from "../../../shared/hook/agentContext";
+import type { AgentContext } from "../../../shared/hook/agentContext";
 import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import { isWaiting } from "../../../shared/hook/hookManager";
 import { normalizeInputSwiftParams } from "../../../shared/inputParsing/inputSwiftHookCollection";
 import { logger } from "../../../shared/logger";
 import { unloadedSwiftFramework, within } from "../../testModules";
 import { typeNameSuffixes } from "../swiftRuntimeTypes";
-import { describeSwiftHook, SwiftHook } from "./swiftHook";
+import type { SwiftHook } from "./swiftHook";
+import { describeSwiftHook } from "./swiftHook";
 import { SwiftHookManager } from "./swiftHookManager";
 import { TARGET_APP, SERVICE, STRUCT, ENUM, CHECKSUM, stackTrace, swiftHook, resultsOf, resolve, targetsOf } from "./swiftHookTestSupport";
 
@@ -173,7 +174,9 @@ describe("SwiftHookManager", () => {
       const other = await resolve(swiftHook("class", "MastgSwiftService", "format(_:)", { params: number }));
 
       const describeHooks = (hooks: SwiftHook[] | null) =>
-        (hooks ?? []).map((hook) => [hook.methodSymbol, hook.params.map((param) => [param.type, param.name])]).sort();
+        [...(hooks ?? [])]
+          .sort((a, b) => a.methodSymbol.localeCompare(b.methodSymbol))
+          .map((hook) => [hook.methodSymbol, hook.params.map((param) => [param.type, param.name])]);
       expect(describeHooks(all.hooks)).toEqual([
         [`${SERVICE}.format(Swift.Int) -> Swift.String`, [["Swift.Int", undefined]]],
         [`${SERVICE}.format(Swift.String) -> Swift.String`, [["Swift.String", undefined]]],

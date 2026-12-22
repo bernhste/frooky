@@ -8,6 +8,7 @@ import pytest
 
 SCRIPT = Path(__file__).resolve().parents[4] / "scripts" / "compile_agent.py"
 spec = importlib.util.spec_from_file_location("compile_agent", SCRIPT)
+assert spec is not None and spec.loader is not None
 compile_agent_script = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(compile_agent_script)
 compile_agent = compile_agent_script.compile_agent
@@ -43,7 +44,7 @@ class TestCompileAgent:
 
     @patch("shutil.which", return_value=None)
     def test_compile_agent_missing_npm(self, _mock_which):
-        with pytest.raises(SystemExit, match="npm.*not found"):
+        with pytest.raises(SystemExit, match=r"npm.*not found"):
             compile_agent("dev")
 
     @patch("pathlib.Path.is_dir", return_value=False)

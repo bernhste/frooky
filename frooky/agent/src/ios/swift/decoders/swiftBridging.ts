@@ -1,5 +1,6 @@
 import ObjC from "frida-objc-bridge";
-import Swift, { CallResult, isSwiftObject, SwiftObject, SwiftValue, SwiftValueObject } from "frida-swift-bridge";
+import type { CallResult, SwiftObject, SwiftValue, SwiftValueObject } from "frida-swift-bridge";
+import Swift, { isSwiftObject } from "frida-swift-bridge";
 import {
   asSwiftObject,
   enumerateFields,
@@ -109,7 +110,7 @@ export function bridgedObject<T>(value: SwiftValueObject, use: (object: NativePo
 }
 
 // Writes a Swift value into `dest` without `frida-swift-bridge`'s `makeSwiftNativeFunction` JIT trampolines.
-export function writeSwiftValue(metadata: Metadata, dest: NativePointer, value: SwiftValue): void {
+function writeSwiftValue(metadata: Metadata, dest: NativePointer, value: SwiftValue): void {
   if (metadata.kind === MetadataKind.Tuple) {
     [...enumerateTupleElements(metadata)].forEach((element, i) => {
       writeSwiftValue(element.type, dest.add(element.offset), (value as SwiftValue[])[i]);

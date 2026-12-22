@@ -1,10 +1,11 @@
-import { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
 import { HookEvent } from "../../../shared/event/hookEvent";
-import { MethodType } from "../../../shared/hook/hook";
-import { SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
+import type { MethodType } from "../../../shared/hook/hook";
+import type { SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
 import { describeSwiftTarget } from "../../../shared/inputParsing/inputSwiftHookCollection";
-import { HookStackTrace } from "../../../shared/platformStackTrace";
-import { formatSwiftMethodSelector, SwiftHook } from "./swiftHook";
+import type { HookStackTrace } from "../../../shared/platformStackTrace";
+import type { SwiftHook } from "./swiftHook";
+import { formatSwiftMethodSelector } from "./swiftHook";
 
 export class SwiftHookEvent extends HookEvent {
   declare protected readonly hook: SwiftHook;
@@ -44,7 +45,7 @@ export class SwiftHookEvent extends HookEvent {
     return this.hook.mangledSymbol;
   }
 
-  protected targetVariant(): string {
+  protected override targetVariant(): string {
     return this.swiftType;
   }
 

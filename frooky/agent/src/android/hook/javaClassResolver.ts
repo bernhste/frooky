@@ -1,10 +1,11 @@
 import Java from "frida-java-bridge";
-import { LookupHandlers } from "../../shared/hook/watchLookup";
+import type { LookupHandlers } from "../../shared/hook/watchLookup";
 import { classNameCandidates } from "../../shared/inputParsing/inputJavaNames";
 import { setTimeoutOnJsThread } from "../../shared/jsThread";
 import { logger } from "../../shared/logger";
 import { logTypeName } from "../../shared/logTypeName";
-import { compileClassPattern, NamePattern } from "../../shared/namePattern";
+import type { NamePattern } from "../../shared/namePattern";
+import { compileClassPattern } from "../../shared/namePattern";
 import { plural } from "../../shared/utils";
 import { useJavaClass } from "../decoders/utils/javaValues";
 import { enumerateLoadedClassNames } from "../javaBridgeWorkarounds";

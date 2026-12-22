@@ -1,3 +1,4 @@
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import frida
@@ -104,7 +105,7 @@ class TestSessionPid:
         assert session_pid(session) == 1234
 
     def test_none_without_a_pid(self):
-        assert session_pid(object()) is None
+        assert session_pid(MagicMock(spec=[])) is None
 
 
 class TestAttachOrSpawnInSimulator:
@@ -277,7 +278,7 @@ class TestAttachOrSpawn:
             attach_or_spawn(device, options)
 
 
-def make_device(device_id: str, device_type: str = "usb") -> MagicMock:
+def make_device(device_id: str, device_type: str = "usb") -> Any:
     device = MagicMock(id=device_id, type=device_type)
     device.name = f"Device {device_id}"
     device.query_system_parameters.return_value = {"os": {"id": "android", "name": "Android", "version": "15"}, "api-level": 35}

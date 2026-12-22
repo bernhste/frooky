@@ -1,6 +1,6 @@
-import { Param, RetType } from "../decoders/decodable";
-import { DecodedValue } from "../decoders/decodedValue";
-import { SetBytes, SetValue } from "../frookySettings";
+import type { Param, RetType } from "../decoders/decodable";
+import type { DecodedValue } from "../decoders/decodedValue";
+import type { SetBytes, SetValue } from "../frookySettings";
 import { logger } from "../logger";
 import { logTypeName } from "../logTypeName";
 import { base64ToBytes } from "../bytes";

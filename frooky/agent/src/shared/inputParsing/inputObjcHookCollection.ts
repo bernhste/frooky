@@ -1,7 +1,9 @@
-import { FrookySettings, ObjcValueDecoderName, WithoutBareConstants } from "../frookySettings";
-import { ObjcHookDeclaration } from "../hook/hookDeclaration";
-import { InputParam, normalizeInputParams, normalizeInputMethodReturn, ObjcValueType } from "./inputDecodableTypes";
-import { EnumConstants, InputMethodReturn, InputSettings, mergeSettings, toHookDetails } from "./inputSettings";
+import type { FrookySettings, ObjcValueDecoderName, WithoutBareConstants } from "../frookySettings";
+import type { ObjcHookDeclaration } from "../hook/hookDeclaration";
+import type { InputParam, ObjcValueType } from "./inputDecodableTypes";
+import { normalizeInputParams, normalizeInputMethodReturn } from "./inputDecodableTypes";
+import type { EnumConstants, InputMethodReturn, InputSettings } from "./inputSettings";
+import { mergeSettings, toHookDetails } from "./inputSettings";
 
 /**
  * An Objective-C method: `-` for an instance method or `+` for a class method, then its selector, e.g.

@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { CallerMatcher } from "../shared/hook/callerFilter";
+import type { CallerMatcher } from "../shared/hook/callerFilter";
 import { retainStackClasses, stackMethods } from "./jni";
 
 const MAX_KNOWN_METHODS = 10_000;

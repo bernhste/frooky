@@ -153,7 +153,10 @@ def name_enums_in_events(ndjson: str) -> str:
     lines = ndjson.split("\n")
     for i, line in enumerate(lines):
         event = parse_event(line) if "__C." in line else None
-        # A list, as any() would stop at the first value with a name.
-        if event and any([_name_value(value) for value in [*event.get("argsIn", []), *event.get("argsOut", []), event.get("returnValue")]]):
+        if not event:
+            continue
+        # Every value gets its name before any() looks at them: any() over a generator stops at the first one.
+        named = [_name_value(value) for value in [*event.get("argsIn", []), *event.get("argsOut", []), event.get("returnValue")]]
+        if any(named):
             lines[i] = serialize_event(event, lambda data, ensure_ascii: json.dumps(data, separators=(",", ":"), ensure_ascii=ensure_ascii))
     return "\n".join(lines)

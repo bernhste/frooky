@@ -3,7 +3,8 @@ import { JavaClassResolver } from "../src/android/hook/javaClassResolver";
 import { enumerateLoadedClassNames } from "../src/android/javaBridgeWorkarounds";
 import { androidPlatform } from "../src/android/platform";
 import { compileClassPattern } from "../src/shared/namePattern";
-import { callBefore, createInstallExports, FindTypes, functionCases, InstallCase, StepCase } from "./installHarness";
+import type { FindTypes, InstallCase, StepCase } from "./installHarness";
+import { callBefore, createInstallExports, functionCases } from "./installHarness";
 import { ANDROID_FUNCTIONS, JAVA_CLASSES } from "./installTargets";
 
 const toStringOf = (count: number) => JAVA_CLASSES.slice(0, count).map((javaClass) => ({ javaClass, hooks: ["toString"] }));

@@ -1,5 +1,5 @@
-import { Direction, Param, RetType } from "../decoders/decodable";
-import { DecoderSettings, HookSettings, BaseDecoderSettings } from "../frookySettings";
+import type { Direction, Param, RetType } from "../decoders/decodable";
+import type { DecoderSettings, HookSettings, BaseDecoderSettings } from "../frookySettings";
 
 export interface JavaHookDeclaration {
   javaClass: string;

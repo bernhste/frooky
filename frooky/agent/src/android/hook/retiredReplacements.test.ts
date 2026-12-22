@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { CallCounts } from "../../shared/hook/retiredCalls";
+import type { CallCounts } from "../../shared/hook/retiredCalls";
 import { waitUntil } from "../../shared/testSupport";
 import { installJavaHook } from "../javaBridgeWorkarounds";
 import { countCalls, RetiredReplacements } from "./retiredReplacements";

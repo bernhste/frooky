@@ -9,7 +9,7 @@ import {
 } from "../defaultValues";
 import { isJsThread, runOnJsThread } from "../jsThread";
 import { plural } from "../utils";
-import { BaseEvent } from "./baseEvent";
+import type { BaseEvent } from "./baseEvent";
 import { HookEvent } from "./hookEvent";
 
 const COMPACT_THRESHOLD = 1024;

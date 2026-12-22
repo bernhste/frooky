@@ -1,6 +1,6 @@
 import { DEFAULT_DECODER_SETTINGS } from "../defaultValues";
-import { DecoderSettings } from "../frookySettings";
-import { Decoder } from "./baseDecoder";
+import type { DecoderSettings } from "../frookySettings";
+import type { Decoder } from "./baseDecoder";
 import { decodeWithItemBudget, expansionLimit, MAX_DEPTH_MARKER, MAX_ITEMS_PER_VALUE, MAX_ITEMS_PER_VALUE_MARKER } from "./recursiveDecoder";
 
 function withItemBudget(decode: () => unknown): unknown {

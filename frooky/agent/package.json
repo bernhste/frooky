@@ -22,6 +22,7 @@
     "typecheck": "tsc --noEmit",
     "format": "cd ../.. && prettier --write \"**/*.{ts,js,mjs,cjs,json,md}\"",
     "format:check": "cd ../.. && prettier --check \"**/*.{ts,js,mjs,cjs,json,md}\"",
+    "lint": "oxlint",
     "lint:md": "cd ../.. && markdownlint-cli2"
   },
   "devDependencies": {
@@ -33,9 +34,11 @@
     "frida-compile": "^19.1.0",
     "frida-test": "^0.8.3",
     "js-yaml": "^5.6.0",
-    "markdownlint-cli2": "0.24.2",
+    "markdownlint-cli2": "0.25.0",
+    "oxlint": "1.99.0",
+    "oxlint-tsgolint": "7.1.2000",
     "prettier": "3.10.3",
-    "ts-json-schema-generator": "^2.10.0",
+    "ts-json-schema-generator": "^3.0.0",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2"
   },

@@ -1,6 +1,6 @@
 import Java from "frida-java-bridge";
-import { Decodable } from "../../../shared/decoders/decodable";
-import { DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { Decodable } from "../../../shared/decoders/decodable";
+import type { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { logger } from "../../../shared/logger";
 import { logTypeName } from "../../../shared/logTypeName";
 import { compileNamePattern } from "../../../shared/namePattern";

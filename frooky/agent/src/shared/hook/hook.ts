@@ -1,5 +1,5 @@
-import { Param, RetType } from "../decoders/decodable";
-import { HookSettings, BaseDecoderSettings } from "../frookySettings";
+import type { Param, RetType } from "../decoders/decodable";
+import type { HookSettings, BaseDecoderSettings } from "../frookySettings";
 
 export type HookKind = "java" | "objc" | "swift" | "native";
 

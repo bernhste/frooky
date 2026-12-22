@@ -1,6 +1,6 @@
 import { DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
-import { HookSettings } from "../shared/frookySettings";
-import { HookStackTrace } from "../shared/platformStackTrace";
+import type { HookSettings } from "../shared/frookySettings";
+import type { HookStackTrace } from "../shared/platformStackTrace";
 import { canCompileCModule, itWithCModule, untilHooked } from "../shared/testSupport";
 import { IosStackTrace } from "./iosStackTrace";
 

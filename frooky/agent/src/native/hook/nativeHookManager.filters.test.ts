@@ -1,11 +1,11 @@
-import { AgentContext } from "../../shared/hook/agentContext";
+import type { AgentContext } from "../../shared/hook/agentContext";
 import { DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
 import { normalizeInputParams, normalizeInputReturn } from "../../shared/inputParsing/inputDecodableTypes";
 import { filteredCallCount } from "../../shared/hook/hook";
 import { logger } from "../../shared/logger";
-import { PlatformStackTrace } from "../../shared/platformStackTrace";
-import { NativeHook } from "./nativeHook";
-import { NativeHookEvent } from "./nativeHookEvent";
+import type { PlatformStackTrace } from "../../shared/platformStackTrace";
+import type { NativeHook } from "./nativeHook";
+import type { NativeHookEvent } from "./nativeHookEvent";
 import { NativeHookManager } from "./nativeHookManager";
 import { describeWithCModule, LIBC, moduleDefining, untilHooked } from "../../shared/testSupport";
 import { stackTrace, cm, cmCompare, sortTwo, resultsOf, nativeHook } from "./nativeHookTestSupport";

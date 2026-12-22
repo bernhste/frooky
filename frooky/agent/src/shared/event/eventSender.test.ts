@@ -1,7 +1,8 @@
 import { SEND_INTERVAL_MS } from "../defaultValues";
 import { isJsThread } from "../jsThread";
 import { BaseEvent } from "./baseEvent";
-import { EventSender, EventSenderOptions, serializeEvents } from "./eventSender";
+import type { EventSenderOptions } from "./eventSender";
+import { EventSender, serializeEvents } from "./eventSender";
 import { HookEvent } from "./hookEvent";
 import { runOnNewThread, waitUntil } from "../testSupport";
 
@@ -474,7 +475,7 @@ describe("EventSender", () => {
           toJSON: () => {
             throw new Error("expected a pointer");
           },
-        } as unknown as string,
+        },
       });
 
       const ndjson = serializeEvents([new TestEvent("first"), unserializable, new TestEvent("last")]);

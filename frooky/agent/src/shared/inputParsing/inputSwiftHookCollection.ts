@@ -1,7 +1,9 @@
-import { BaseDecoderSettings, FrookySettings, SwiftDecoderName, WithoutBareConstants } from "../frookySettings";
-import { SwiftHookDeclaration, SwiftParamDeclaration, SwiftTypeKind } from "../hook/hookDeclaration";
-import { InputParam, inputValueParts, normalizeInputMethodReturn, SwiftValueType } from "./inputDecodableTypes";
-import { EnumConstants, InputMethodReturn, InputSettings, mergeSettings, normalizeValueSettings, toHookDetails } from "./inputSettings";
+import type { BaseDecoderSettings, FrookySettings, SwiftDecoderName, WithoutBareConstants } from "../frookySettings";
+import type { SwiftHookDeclaration, SwiftParamDeclaration, SwiftTypeKind } from "../hook/hookDeclaration";
+import type { InputParam, SwiftValueType } from "./inputDecodableTypes";
+import { inputValueParts, normalizeInputMethodReturn } from "./inputDecodableTypes";
+import type { EnumConstants, InputMethodReturn, InputSettings } from "./inputSettings";
+import { mergeSettings, normalizeValueSettings, toHookDetails } from "./inputSettings";
 
 /**
  * A Swift method: its name, e.g. `authenticate`, which hooks every overload, or its name with the argument labels as

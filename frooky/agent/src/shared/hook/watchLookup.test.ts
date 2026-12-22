@@ -1,5 +1,7 @@
-import { isWaiting, LaterHooks, Resolution, Waiting } from "./hookManager";
-import { cancelWhenAllRemoved, LookupHandlers, watchLookup } from "./watchLookup";
+import type { LaterHooks, Resolution, Waiting } from "./hookManager";
+import { isWaiting } from "./hookManager";
+import type { LookupHandlers } from "./watchLookup";
+import { cancelWhenAllRemoved, watchLookup } from "./watchLookup";
 
 function fakeLaterHooks() {
   const removed = new Set<number>();
@@ -110,6 +112,8 @@ describe("watchLookup()", () => {
     handlers.onFound("AtTargetReady");
     handlers.markWaiting();
 
+    // A resolution is a value or a promise.
+    // oxlint-disable-next-line typescript/await-thenable
     expect(await Promise.all(resolutions)).toEqual([["0:AtTargetReady"], null]);
     expect(installed).toEqual([["0:AtTargetReady"]]);
   });
@@ -187,7 +191,7 @@ describe("watchLookup()", () => {
     later.remove(0);
     let stopped = 0;
 
-    watchLookup<string, string>({
+    void watchLookup<string, string>({
       indices: [0],
       keepMatching: true,
       findNow: () => "Loaded",

@@ -1,7 +1,8 @@
-import { Param, RetType } from "../../shared/decoders/decodable";
-import { SetValue } from "../../shared/frookySettings";
+import type { Param, RetType } from "../../shared/decoders/decodable";
+import type { SetValue } from "../../shared/frookySettings";
 import { integerBits, isSetBytes, setBytes, setInteger, setNotSupported, setNumber } from "../../shared/hook/setValue";
-import { cTypeOf, isJniPointerType, FUNDAMENTAL_TYPE_SIZES, FridaFundamentalType, parseNativeFridaType } from "../decoders/nativeFridaType";
+import type { FridaFundamentalType } from "../decoders/nativeFridaType";
+import { cTypeOf, isJniPointerType, FUNDAMENTAL_TYPE_SIZES, parseNativeFridaType } from "../decoders/nativeFridaType";
 
 const SIGNED_TYPES = new Set<FridaFundamentalType>(["char", "int8", "int16", "int", "int32", "int64", "long", "ssize_t"]);
 

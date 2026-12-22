@@ -1,9 +1,11 @@
 import ObjC from "frida-objc-bridge";
-import { isWaiting, LaterHooks, Resolution, Waiting } from "../shared/hook/hookManager";
+import type { LaterHooks, Resolution, Waiting } from "../shared/hook/hookManager";
+import { isWaiting } from "../shared/hook/hookManager";
 import { waitUntil } from "../shared/testSupport";
 import { sleepMilliseconds } from "../shared/utils";
 import { loadAnotherModule, unloadedFramework, within } from "./testModules";
-import { lookUpTypes, TypeLookup } from "./typeLookup";
+import type { TypeLookup } from "./typeLookup";
+import { lookUpTypes } from "./typeLookup";
 
 // until `done`, see waitUntil()
 function until(done: () => boolean): Promise<void> {
@@ -107,7 +109,7 @@ describe("lookUpTypes()", () => {
     let afterLoads = 0;
     const lookup = lookupOf(types, { isPattern: true, afterModuleLoad: () => afterLoads++ });
 
-    lookUpTypes({ ...lookup, laterHooks: later });
+    void lookUpTypes({ ...lookup, laterHooks: later });
     loadAnotherModule();
     await until(() => lookup.finds === 2);
     const afterLoadWithoutTypes = afterLoads;
@@ -143,7 +145,7 @@ describe("lookUpTypes()", () => {
     const later = collectingLaterHooks();
     later.remove();
 
-    lookUpTypes({ ...lookup, laterHooks: later });
+    void lookUpTypes({ ...lookup, laterHooks: later });
     const findsBeforeLoad = lookup.finds;
     types.set("MyApp.NeverSeen", "NeverSeen");
     loadAnotherModule();

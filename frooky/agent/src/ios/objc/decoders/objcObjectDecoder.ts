@@ -1,8 +1,8 @@
 import ObjC from "frida-objc-bridge";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
-import { DecodedValue } from "../../../shared/decoders/decodedValue";
+import type { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { childSettings, expansionLimit } from "../../../shared/decoders/recursiveDecoder";
-import { DecoderSettings } from "../../../shared/frookySettings";
+import type { DecoderSettings } from "../../../shared/frookySettings";
 import { addEntry, addressHashCode, truncateString } from "../../../shared/utils";
 import { bytesToString, base64ReadLimit, decodeBase64Value, formatBytes, toHex } from "../../../shared/bytes";
 import { objcMessages } from "../objcMessages";
@@ -65,7 +65,7 @@ function nsStringValue(nsString: NativePointer, maxLength: number = Infinity): s
   return truncateString(String(objcMessages.utf8String(shown).readUtf8String()), maxLength);
 }
 
-export function nsDataBytes(nsData: NativePointer, maxLength: number): [bytes: Uint8Array, truncated: boolean] {
+function nsDataBytes(nsData: NativePointer, maxLength: number): [bytes: Uint8Array, truncated: boolean] {
   const length = Number(objcMessages.length(nsData));
   const readLength = Math.min(length, maxLength);
   const raw = readLength > 0 ? objcMessages.bytes(nsData).readByteArray(readLength) : null;
@@ -175,7 +175,7 @@ function decodeObjectOrNull(object: NativePointer, settings: DecoderSettings): D
 // Untyped id/instancetype values preserve their runtime class in the output, matching Java Object.
 export class ObjcObjectDecoder extends Decoder<NativePointer> {
   readonly decoderName = "ObjcObjectDecoder";
-  readonly description =
+  override readonly description =
     "Decodes an object by its class: NSString as a string, NSData according to `byteFormat`, NSNumber as a number, NSDecimalNumber as its decimal string, NSArray, NSSet and NSDictionary element by element, NSURL as its absolute string, anything else as its `-description`.";
 
   private readonly isUntyped = /^(id|instancetype)\b/.test(this.type.trim());
@@ -189,7 +189,8 @@ export class ObjcObjectDecoder extends Decoder<NativePointer> {
 
 export class ObjcDescriptionDecoder extends Decoder<NativePointer> {
   readonly decoderName = "ObjcDescriptionDecoder";
-  readonly description = "Decodes an `NSData` as UTF-8 text and any other object as its `-description`, up to `maxLength` bytes or characters.";
+  override readonly description =
+    "Decodes an `NSData` as UTF-8 text and any other object as its `-description`, up to `maxLength` bytes or characters.";
 
   decode(value: NativePointer): DecodedValue {
     if (value.isNull()) return { type: this.type, name: this.name, value: null };
@@ -216,7 +217,7 @@ function objectBytes(object: NativePointer, limit: number): [bytes: Uint8Array, 
 
 export class ObjcHexDecoder extends Decoder<NativePointer> {
   readonly decoderName = "ObjcHexDecoder";
-  readonly description =
+  override readonly description =
     "Decodes the bytes of an NSData (or the UTF-8 of an NSString or another object's `-description`) as hex, up to `maxLength` bytes.";
 
   decode(value: NativePointer): DecodedValue {
@@ -228,7 +229,7 @@ export class ObjcHexDecoder extends Decoder<NativePointer> {
 
 export class ObjcBase64Decoder extends Decoder<NativePointer> {
   readonly decoderName = "ObjcBase64Decoder";
-  readonly description =
+  override readonly description =
     "Base64-decodes an NSString (or the text in an NSData), as text if the bytes are printable text, otherwise as hex, up to `maxLength` bytes.";
 
   decode(value: NativePointer): DecodedValue {
@@ -250,7 +251,7 @@ export function objectIdentity(object: NativePointer): Pick<DecodedValue, "value
 
 export class ObjcHashCodeDecoder extends Decoder<NativePointer> {
   readonly decoderName = "ObjcHashCodeDecoder";
-  readonly description = "Decodes an object as its class, with a hash of its address as `hashCode`, the `hashCode` of the events about it.";
+  override readonly description = "Decodes an object as its class, with a hash of its address as `hashCode`, the `hashCode` of the events about it.";
 
   private readonly valueDecoder = new ObjcObjectDecoder(this.decodable);
 
@@ -263,7 +264,7 @@ export class ObjcHashCodeDecoder extends Decoder<NativePointer> {
 
 export class ObjcObjectPointerDecoder extends Decoder<NativePointer> {
   readonly decoderName = "ObjcObjectPointerDecoder";
-  readonly description = "Decodes the object a pointer points to, e.g. the `NSError` of an `NSError **` out parameter.";
+  override readonly description = "Decodes the object a pointer points to, e.g. the `NSError` of an `NSError **` out parameter.";
 
   decode(value: NativePointer): DecodedValue {
     if (value.isNull()) return { type: this.type, name: this.name, value: null };
@@ -274,7 +275,7 @@ export class ObjcObjectPointerDecoder extends Decoder<NativePointer> {
 
 export class ObjcSelectorDecoder extends Decoder<NativePointer> {
   readonly decoderName = "ObjcSelectorDecoder";
-  readonly description = "Decodes a selector (`SEL`) as its name, e.g. `setObject:forKey:`.";
+  override readonly description = "Decodes a selector (`SEL`) as its name, e.g. `setObject:forKey:`.";
 
   decode(value: NativePointer): DecodedValue {
     return { type: this.type, name: this.name, value: value.isNull() ? null : ObjC.selectorAsString(value) };
@@ -283,7 +284,7 @@ export class ObjcSelectorDecoder extends Decoder<NativePointer> {
 
 export class ObjcClassDecoder extends Decoder<NativePointer> {
   readonly decoderName = "ObjcClassDecoder";
-  readonly description = "Decodes a class (`Class`) as its name.";
+  override readonly description = "Decodes a class (`Class`) as its name.";
 
   decode(value: NativePointer): DecodedValue {
     return { type: this.type, name: this.name, value: value.isNull() ? null : ObjC.api.class_getName(value).readUtf8String() };
@@ -293,7 +294,7 @@ export class ObjcClassDecoder extends Decoder<NativePointer> {
 // For unions, bit fields, vectors and C++ classes passed by value, and for the arguments after them, whose registers frooky doesn't know.
 export class ObjcUnsupportedDecoder extends Decoder<NativePointer> {
   readonly decoderName = "ObjcUnsupportedDecoder";
-  readonly description = "Used for values frooky can't decode, e.g. a union passed by value.";
+  override readonly description = "Used for values frooky can't decode, e.g. a union passed by value.";
 
   decode(): DecodedValue {
     return { type: this.type, name: this.name, value: `[${this.type} not decoded]` };

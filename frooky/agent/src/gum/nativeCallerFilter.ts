@@ -1,7 +1,9 @@
 import { logger } from "../shared/logger";
-import { CallerMatcher, compileCallerFilter } from "../shared/hook/callerFilter";
-import { CallerFilter } from "../shared/frookySettings";
-import { countFilteredCall, Hook } from "../shared/hook/hook";
+import type { CallerMatcher } from "../shared/hook/callerFilter";
+import { compileCallerFilter } from "../shared/hook/callerFilter";
+import type { CallerFilter } from "../shared/frookySettings";
+import type { Hook } from "../shared/hook/hook";
+import { countFilteredCall } from "../shared/hook/hook";
 import { moduleRegistry } from "./moduleRegistry";
 
 type ModuleRange = { name: string; base: NativePointer; end: NativePointer };

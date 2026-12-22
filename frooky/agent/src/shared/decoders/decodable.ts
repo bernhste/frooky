@@ -1,4 +1,4 @@
-import { DecoderSettings } from "../frookySettings";
+import type { DecoderSettings } from "../frookySettings";
 
 /**
  * A typed value that can be decoded.

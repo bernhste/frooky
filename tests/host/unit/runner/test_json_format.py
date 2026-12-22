@@ -21,7 +21,9 @@ FORMATTED_EVENT = """\
 
 
 def format_event(event: dict) -> str:
-    return format_array_item(json.dumps(event))
+    item = format_array_item(json.dumps(event))
+    assert item is not None
+    return item
 
 
 class TestFormatArrayItem:
