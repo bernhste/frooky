@@ -3,6 +3,7 @@ import type { CallCounts } from "../shared/hook/retiredCalls";
 import { getApi, getArtMethodSpec } from "frida-java-bridge/lib/android.js";
 import { registerTestClass } from "./decoders/utils/registerTestClass";
 import { countCalls, RetiredReplacements } from "./hook/retiredReplacements";
+import { HANG_TIMEOUT_MS, waitUntil } from "../shared/testSupport";
 import { sleepMilliseconds } from "../shared/utils";
 import {
   compileFaultInRange,
@@ -180,10 +181,16 @@ describe("waitForRunningGc()", () => {
         // a JS callback, so until a GC runs into one.
         const kill = new NativeFunction(Process.getModuleByName("libc.so").getExportByName("kill"), "int", ["int", "int"]);
         const SIGUSR1 = 10;
-        for (let attempt = 0; attempt < 10 && gcState.readInt() === 0; attempt++) {
-          kill(Process.id, SIGUSR1);
-          for (let i = 0; i < 50 && gcState.readInt() === 0; i++) await sleepMilliseconds(10);
-        }
+        let lastSignal = 0;
+        await waitUntil(
+          () => gcState.readInt() !== 0,
+          "a GC to run into a listener",
+          () => {
+            if (Date.now() - lastSignal < 500) return;
+            lastSignal = Date.now();
+            kill(Process.id, SIGUSR1);
+          },
+        );
         // held until gcGo
         expect(gcState.readInt()).toBe(1);
 
@@ -196,7 +203,7 @@ describe("waitForRunningGc()", () => {
         listeners.forEach((listener) => listener.detach());
       }
     },
-    15_000,
+    HANG_TIMEOUT_MS + 5000,
   );
 });
 

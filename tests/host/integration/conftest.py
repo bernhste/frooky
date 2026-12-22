@@ -55,7 +55,7 @@ MASTG_TEST_TIMEOUT = 120
 POLL_INTERVAL = 0.1
 # Above frooky's DETACH_TIMEOUT_SECONDS so frooky can finish or time out its own detach first.
 FROOKY_STOP_TIMEOUT = 30
-# Fallback wait on physical iOS devices where simulator logs are unavailable.
+# For a run of mastgTest() in an iOS app that already shows the result of an earlier run, where nothing shows its end.
 MASTG_RESULT_FALLBACK_WAIT = 10
 
 MAIN_ACTIVITY = "org.owasp.mastestapp.MainActivity"
@@ -468,6 +468,17 @@ def _build_options(platform, app_bundle_id):
     return options
 
 
+# What an iOS target app shows once mastgTest() has finished.
+IOS_MASTG_RESULT = (AppiumBy.XPATH, '//XCUIElementTypeStaticText[contains(@label, "MASTG-DEMO-")]')
+
+
+def _ios_result_shown(driver):
+    try:
+        return bool(driver.find_elements(*IOS_MASTG_RESULT))
+    except WebDriverException:
+        return False
+
+
 def _start_button(platform, app_bundle_id=None):
     if platform != "android":
         return (AppiumBy.ACCESSIBILITY_ID, "Start")
@@ -774,8 +785,14 @@ def _run_mastg_test(driver, platform, app_bundle_id, process=None, chunks=None):
     if platform != "android":
         start = _start_button(platform, app_bundle_id)
         if IOS_FRIDA_DEVICE or IOS_FRIDA_HOST:
+            # The log of the device can't be read here, so the result on the screen shows that mastgTest() has finished.
+            shown_before = _ios_result_shown(driver)
             _click_start(driver, start)
-            time.sleep(MASTG_RESULT_FALLBACK_WAIT)
+            if shown_before:
+                time.sleep(MASTG_RESULT_FALLBACK_WAIT)
+            else:
+                # An app that ends itself in mastgTest() shows no result, and frooky ends with it.
+                _wait_for(lambda: (process is not None and process.poll() is not None) or _ios_result_shown(driver), "mastgTest() to show its result", MASTG_TEST_TIMEOUT, chunks=chunks)
             return
         log = _IosSimulatorMastgLog()
         try:

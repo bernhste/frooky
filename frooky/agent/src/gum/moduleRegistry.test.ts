@@ -100,10 +100,11 @@ describe("ModuleRegistry", () => {
       harness.emitAdded(ephemeral);
       harness.emitRemoved(ephemeral);
       harness.emitRemoved(first);
-      await sleepMilliseconds(70);
 
       expect([...harness.registry.modules()]).toEqual([]);
       expect(unloaded).toEqual(["libephemeral.so:inMap=false", "libfirst.so:inMap=false"]);
+      // Longer than the settled load would have taken.
+      await sleepMilliseconds(70);
       expect(settled).toEqual([]);
     } finally {
       stopUnload();

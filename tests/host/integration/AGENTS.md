@@ -26,6 +26,6 @@ All in `conftest.py`. A test asks for one fixture that runs frooky, calls it wit
 
 - **Inline YAML:** a behavioral test writes its hook file in the test. Only `test_examples.py` reads `docs/examples/`.
 - **The target apps are the only apps.** Assertions compare against the literal values in `tests/target-apps/<platform>/<app>/` (`MastgTest.kt`, the C sources, `MastgTest.swift`), so change both together (`target-apps` skill).
-- **Wait for states, not for times.** The fixtures wait until the app's main activity has the focus, `mastgTest()` logged `mastgTest started` and `mastgTest finished` (log tag `frooky-target`), and frooky has exited after Ctrl+C, which writes every queued event. Their timeouts only detect a hang. Use `_wait_for()` in a new fixture, not `time.sleep()`.
+- **Wait for states, not for times.** The fixtures wait until the app's main activity has the focus, `mastgTest()` logged `mastgTest started` and `mastgTest finished` (log tag `frooky-target`), and frooky has exited after Ctrl+C, which writes every queued event. An iOS app reached through Frida Gadget has no log to read, so there they wait until the app shows its result. Their timeouts only detect a hang. Use `_wait_for()` in a new fixture, not `time.sleep()`.
 - **A failed test** leaves frooky's log and the device's state in `test-failures/` in the repository root.
 - **`-l` scripts of tests** are in `<platform>/scripts/`.

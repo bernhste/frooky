@@ -6,7 +6,7 @@ import type { CallerFilter } from "../../../shared/frookySettings";
 import { filteredCallCount } from "../../../shared/hook/hook";
 import { logger } from "../../../shared/logger";
 import type { PlatformStackTrace } from "../../../shared/platformStackTrace";
-import { untilHooked } from "../../../shared/testSupport";
+import { untilHooked, waitUntil } from "../../../shared/testSupport";
 import { addressHashCode, sleepMilliseconds } from "../../../shared/utils";
 import type { SwiftHook } from "./swiftHook";
 import type { SwiftHookEvent } from "./swiftHookEvent";
@@ -215,7 +215,13 @@ describe("SwiftHookManager", () => {
       return { equals: Process.getModuleByAddress(caller.address).name };
     }
 
-    async function recordWithFilters(declaration: SwiftHookDeclaration, callerFilters: (CallerFilter | null)[], call: () => void) {
+    // `startsTask`: the call returns before the function has run, as callAsync does.
+    async function recordWithFilters(
+      declaration: SwiftHookDeclaration,
+      callerFilters: (CallerFilter | null)[],
+      call: () => void,
+      startsTask = false,
+    ) {
       const recordedHooks: SwiftHook[] = [];
       const agent = { addEventToLog: (_event: SwiftHookEvent, hook: SwiftHook) => recordedHooks.push(hook) } as unknown as AgentContext;
       const manager = new SwiftHookManager(stackTrace, agent);
@@ -225,11 +231,13 @@ describe("SwiftHookManager", () => {
       expect(manager.registerHooks(hooks)).toBe(hooks.length);
       try {
         await untilHooked(call, () => counts().some(([recorded, filtered]) => recorded + filtered > 0));
-        await sleepMilliseconds(100);
+        // The tasks of earlier calls may still start their function, and no condition tells when the last one has.
+        if (startsTask) await sleepMilliseconds(100);
         const before = counts();
         call();
-        await sleepMilliseconds(100);
-        return counts().map(([recorded, filtered], i) => ({ recorded: recorded - before[i][0], filtered: filtered - before[i][1] }));
+        const counted = () => counts().map(([recorded, filtered], i) => ({ recorded: recorded - before[i][0], filtered: filtered - before[i][1] }));
+        await waitUntil(() => counted().every(({ recorded, filtered }) => recorded + filtered > 0), "every hook to count the call");
+        return counted();
       } finally {
         manager.unregisterHooks(hooks);
       }
@@ -259,7 +267,8 @@ describe("SwiftHookManager", () => {
         ["passThrowing", "callThrowingThrows"],
       ]) {
         const call = await appCaller("enum", CATALOG, caller);
-        expect(await recordWithFilters(swiftHook("enum", CATALOG, method), [{ not: appModule }], call)).toEqual([{ recorded: 0, filtered: 1 }]);
+        const counted = await recordWithFilters(swiftHook("enum", CATALOG, method), [{ not: appModule }], call, caller === "callAsync");
+        expect(counted).toEqual([{ recorded: 0, filtered: 1 }]);
       }
     });
 
