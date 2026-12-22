@@ -67,7 +67,7 @@ See [`api_examples.yaml`](./examples/ios/swift/api_examples.yaml): URLs, API req
 | `CryptoKit.Insecure.MD5` | The type `MD5` nested in `Insecure`. `Insecure.MD5` and `MD5` match it too |
 | `MyApp.*ViewModel`       | Every matching type. `*` matches any characters, also none                 |
 
-Events always have the full name, see [`hook-swift` Events](./output.md#hook-swift-events-ios-preview). Nested types in an extension, and `private` and `fileprivate` types, are only found by their module and own name, e.g. `MyApp.Bar` or `Bar`.
+Events always have the full name, see [Swift Events](./output.md#swift-events-ios-preview). Nested types in an extension, and `private` and `fileprivate` types, are only found by their module and own name, e.g. `MyApp.Bar` or `Bar`.
 
 A hook on a type that isn't loaded yet is `waiting`. frooky hooks it about 50 ms after the app has loaded the module, so the first calls are missed, e.g. those of the module's initializers.
 

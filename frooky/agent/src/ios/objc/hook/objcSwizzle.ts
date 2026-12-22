@@ -4,6 +4,7 @@ import { bitsFromNumber } from "../../../gum/nativeFloatArgs";
 import { swizzledStackFrames } from "../../../gum/nativeStackTrace";
 import { detectUnsafeContext } from "../../../gum/unsafeContext";
 import { countFilteredCall } from "../../../shared/hook/hook";
+import { closeCallGroup, openCallGroup } from "../../../shared/event/callGroup";
 import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
 import type { CallCounts } from "../../../shared/hook/retiredCalls";
 import { RetiredCalls } from "../../../shared/hook/retiredCalls";
@@ -193,6 +194,7 @@ export class ObjcSwizzler<C = unknown> {
       }
 
       const calls: [SwizzledObjcHook<C>, C][] = [];
+      const grouped = activeHooks.length > 1 && openCallGroup(tid);
       try {
         let methodArgs: NativePointer[] | undefined;
         let frames: string[] | undefined;
@@ -234,6 +236,7 @@ export class ObjcSwizzler<C = unknown> {
           }
         }
       } finally {
+        if (grouped) closeCallGroup(tid);
         leaveHookCode(tid);
       }
 
@@ -243,6 +246,7 @@ export class ObjcSwizzler<C = unknown> {
       if (calls.length > 0) {
         const leaveTid = enterHookCode();
         if (leaveTid !== undefined) {
+          const leaveGrouped = calls.length > 1 && openCallGroup(leaveTid);
           try {
             const retPtr = rawToPointer(retVal as NativePointer | number, retFridaType, structLayouts?.returns);
             for (let i = 0; i < calls.length; i++) {
@@ -257,6 +261,7 @@ export class ObjcSwizzler<C = unknown> {
               }
             }
           } finally {
+            if (leaveGrouped) closeCallGroup(leaveTid);
             leaveHookCode(leaveTid);
           }
         }

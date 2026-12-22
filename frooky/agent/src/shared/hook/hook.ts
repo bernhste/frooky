@@ -16,6 +16,9 @@ export interface Hook {
   decodeMs?: number;
   // Counts calls dropped in native code before reaching JS (see NativeFilteredListener).
   nativeFilteredCalls?: () => number;
+  // The id of the hook file, and the JSON text of `hookFiles` in the events. Set when the hook is installed.
+  hookFile?: string;
+  hookFilesText?: string;
 }
 
 export function filteredCallCount(hook: Hook): number {

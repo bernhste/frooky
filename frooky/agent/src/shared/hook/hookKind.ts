@@ -16,6 +16,7 @@ import { compileArgFilter } from "./argFilter";
 import { compileCallerFilter } from "./callerFilter";
 import type { Hook, HookKind } from "./hook";
 import type { HookManager } from "./hookManager";
+import { declaredTargetFields, reportSkippedHook } from "./skippedHooks";
 
 export type SupportedHookSettings = Readonly<Record<keyof HookSettings, boolean>>;
 
@@ -92,7 +93,7 @@ function compileError(compile: () => unknown): string | undefined {
   }
 }
 
-export function dropInvalidCallerFilters<T>(hooks: T[], kindName: string, configLabel: string): T[] {
+export function dropInvalidCallerFilters<T>(hooks: T[], kindName: string, configLabel: string, kind?: HookKind): T[] {
   const warned = new Set<string>();
   return hooks.filter((hook) => {
     const callerFilter = (hook as { hookSettings?: HookSettings }).hookSettings?.callerFilter;
@@ -101,17 +102,20 @@ export function dropInvalidCallerFilters<T>(hooks: T[], kindName: string, config
     const filter = JSON.stringify(callerFilter);
     if (!warned.has(filter)) logger.warn(`Skipping the ${kindName} hooks of ${configLabel} with the invalid callerFilter ${filter}: ${reason}`);
     warned.add(filter);
+    if (kind) reportSkippedHook({ kind, target: declaredTargetFields(kind, hook), reason: `invalid callerFilter ${filter}: ${reason}` });
     return false;
   });
 }
 
-export function dropInvalidArgFilters<T>(hooks: T[], kindName: string, configLabel: string): T[] {
+export function dropInvalidArgFilters<T>(hooks: T[], kindName: string, configLabel: string, kind?: HookKind): T[] {
   return hooks.filter((hook) => {
     for (const { settings } of (hook as { params?: Param[] }).params ?? []) {
       const { argFilter } = settings;
       const reason = argFilter && compileError(() => compileArgFilter(argFilter));
       if (reason === undefined) continue;
-      logger.warn(`Skipping a ${kindName} hook of ${configLabel} with the invalid argFilter ${JSON.stringify(argFilter)}: ${reason}`);
+      const filter = JSON.stringify(argFilter);
+      logger.warn(`Skipping a ${kindName} hook of ${configLabel} with the invalid argFilter ${filter}: ${reason}`);
+      if (kind) reportSkippedHook({ kind, target: declaredTargetFields(kind, hook), reason: `invalid argFilter ${filter}: ${reason}` });
       return false;
     }
     return true;
@@ -122,7 +126,7 @@ export function normalizeKindHooks<TDeclaration, TCollection extends HookCollect
   hookKind: Pick<
     HookKindDefinition<TDeclaration, TCollection>,
     "name" | "isCollection" | "supportedSettings" | "normalizeCollection" | "finalizeHook"
-  >,
+  > & { kind?: HookKind },
   config: InputFrookyConfig,
   settings: FrookySettings,
   configLabel: string = "config",
@@ -133,7 +137,8 @@ export function normalizeKindHooks<TDeclaration, TCollection extends HookCollect
     rawHooks.push(...hookKind.normalizeCollection(collection, mergeSettings(settings, collection.settings), config.types ?? {}));
   }
   const hooks = resetUnsupportedSettings(rawHooks, hookKind.supportedSettings);
-  const valid = dropInvalidArgFilters(dropInvalidCallerFilters(hooks, hookKind.name, configLabel), hookKind.name, configLabel);
+  const { name, kind } = hookKind;
+  const valid = dropInvalidArgFilters(dropInvalidCallerFilters(hooks, name, configLabel, kind), name, configLabel, kind);
   const normalized = hookKind.finalizeHook ? valid.map(hookKind.finalizeHook) : valid;
   if (logger.isEnabled("debug")) logger.debug(`Normalized ${hookKind.name} hooks: ${stringifyForLog(normalized)}`);
   return normalized;

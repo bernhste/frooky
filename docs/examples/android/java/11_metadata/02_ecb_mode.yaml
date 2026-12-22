@@ -1,0 +1,30 @@
+metadata:
+  id: crypto-ecb-mode
+  name: "Block Cipher in ECB Mode (Android)"
+  description: |
+    A hook file for one risk: an `argFilter` keeps only the calls that are of interest.
+  platform: Android
+  tags: [MASVS-CRYPTO-1, CWE-327]
+  version: 1
+  author: frooky dev
+  severity: high
+  references:
+    - https://cwe.mitre.org/data/definitions/327.html
+
+# Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
+# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/11_metadata/*.yaml
+# See:    docs/hook-files.md#metadata, docs/output.md#hookfiles
+
+hookCollections:
+  # Docs: https://developer.android.com/reference/javax/crypto/Cipher#getInstance(java.lang.String)
+  - javaClass: javax.crypto.Cipher
+    hooks:
+      - method: getInstance
+        params:
+          - [java.lang.String, transformation, { argFilter: { contains: /ECB/ } }]
+
+# Expected events:
+#   None: the app creates its Cipher with "AES/GCM/NoPadding", so the event of that call doesn't name this file.
+# Expected records:
+#   hook:        "state": "hooked", "hookFile": "crypto-ecb-mode"
+#   session-end: this hook with "recorded": 0, "filtered": 1

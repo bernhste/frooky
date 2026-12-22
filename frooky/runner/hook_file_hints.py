@@ -152,6 +152,15 @@ def _hook_name_hints(collection: dict[str, Any], err) -> list[str]:
     return []
 
 
+def _metadata_hints(err) -> list[str]:
+    if list(err.absolute_path) != ["metadata"] or err.validator != "additionalProperties":
+        return []
+    unknown = [key for key in err.instance if key not in err.schema["properties"]]
+    names = ", ".join(f"'{key}'" for key in unknown)
+    example = f"custom: {{ {unknown[0]}: ... }}"
+    return [f"{names} {'is no field' if len(unknown) == 1 else 'are no fields'} of 'metadata'. Check the spelling, or put own fields into 'custom', i.e. {example}"]
+
+
 def hints_of(schema: dict[str, Any], config: Any, err) -> list[str]:
     """What to write instead, or nothing if the error itself has to say it."""
     if not err.absolute_path:
@@ -159,4 +168,4 @@ def hints_of(schema: dict[str, Any], config: Any, err) -> list[str]:
     path = list(err.absolute_path)
     collection = config["hookCollections"][path[1]] if path[0] == "hookCollections" and len(path) > 1 else {}
     in_collection = isinstance(collection, dict) and bool(collection)
-    return _filter_hints(err) or (in_collection and (_returns_hints(collection, err) or _hook_name_hints(collection, err))) or _missing_constants(collection, err) or _misplaced_settings(schema, config, err)
+    return _metadata_hints(err) or _filter_hints(err) or (in_collection and (_returns_hints(collection, err) or _hook_name_hints(collection, err))) or _missing_constants(collection, err) or _misplaced_settings(schema, config, err)

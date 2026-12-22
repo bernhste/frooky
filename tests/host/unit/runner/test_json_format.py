@@ -174,7 +174,7 @@ class TestOutputWriterWithJsonFormat:
         writer = OutputWriter(tmp_path / "out.json", minimal=True, output_format="json")
 
         # Only without the left-out `type` does the argument fit on one line.
-        writer.append(json.dumps({"id": "1", "method": "run", "argsIn": [{"type": "T" * 50, "value": "\ud83d" + "x" * 50}]}))
+        writer.append(json.dumps({"id": "1", "type": "call", "method": "run", "argsIn": [{"type": "T" * 50, "value": "\ud83d" + "x" * 50}]}))
 
         assert self.read(writer) == f'[\n  {{\n    "method": "run",\n    "argsIn": [{{ "value": "\\ud83d{"x" * 50}" }}]\n  }}\n]\n'
 

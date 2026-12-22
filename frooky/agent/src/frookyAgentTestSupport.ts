@@ -18,7 +18,7 @@ import { ImmediateReadiness } from "./shared/platform";
 import type { PlatformStackTrace } from "./shared/platformStackTrace";
 
 export class TestEvent extends HookEvent {
-  readonly type = "hook-test";
+  readonly kind = "native";
 
   constructor(readonly label: string) {
     super();
@@ -45,6 +45,7 @@ export function fakePlatformHookManager(): {
   registerHooks: Mock;
   unregisterHooks: Mock;
   describeInstalledHook: Mock;
+  hookTarget: Mock;
   otherHooksOnSameFunction: Mock;
   prepareDetach: Mock;
 } {
@@ -53,6 +54,7 @@ export function fakePlatformHookManager(): {
     registerHooks: fn((): number => 0),
     unregisterHooks: fn((): void => {}),
     describeInstalledHook: fn((): string | undefined => undefined),
+    hookTarget: fn((): Record<string, unknown> | undefined => undefined),
     otherHooksOnSameFunction: fn((): Hook[] => []),
     prepareDetach: fn(async (): Promise<void> => {}),
   };
@@ -64,6 +66,7 @@ export function fakeResolvingHookManager(): {
   registerHooks: Mock;
   unregisterHooks: Mock;
   describeInstalledHook: Mock;
+  hookTarget: Mock;
   otherHooksOnSameFunction: Mock;
   prepareDetach: Mock;
 } {
@@ -72,6 +75,7 @@ export function fakeResolvingHookManager(): {
     declarations.map((name) => Promise.resolve([fakeHook({ returns: { type: name } as Hook["returns"] })])),
   );
   manager.registerHooks.mockImplementation((hooks: Hook[]) => hooks.length);
+  manager.hookTarget.mockImplementation((hook: Hook) => ({ method: hook.returns?.type }));
   return manager;
 }
 

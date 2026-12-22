@@ -68,6 +68,20 @@ export function createRpcExports(spec: PlatformSpec): RpcExports {
     hookStatistics() {
       return initializedFrookyAgent().hookStatistics();
     },
+    hookSummary() {
+      return initializedFrookyAgent()
+        .hookSummary()
+        .map(({ hookFile, kind, target, state, recorded, filtered, waitsFor, reason }) => ({
+          hookFile,
+          kind,
+          ...target,
+          state,
+          recorded,
+          filtered,
+          waitsFor,
+          reason,
+        }));
+    },
     checkFrookyConfigs(frookyConfigs: InputFrookyConfig[], configIds?: string[]) {
       return initializedFrookyAgent().checkFrookyConfigs(frookyConfigs, configIds);
     },
@@ -82,7 +96,7 @@ export function createRpcExports(spec: PlatformSpec): RpcExports {
   };
 }
 
-export function createStandalone(spec: PlatformSpec, frookyConfigs: InputFrookyConfig[]): FrookyAgent {
+export function createStandalone(spec: PlatformSpec, frookyConfigs: InputFrookyConfig[], configIds?: string[]): FrookyAgent {
   spec.assertAvailable();
   const frookyAgent = new FrookyAgent({
     platform: spec.platform,
@@ -92,6 +106,6 @@ export function createStandalone(spec: PlatformSpec, frookyConfigs: InputFrookyC
     unrecordableHooks: spec.unrecordableHooks,
     logLevel: "debug",
   });
-  void frookyAgent.loadFrookyConfigs(frookyConfigs);
+  void frookyAgent.loadFrookyConfigs(frookyConfigs, configIds);
   return frookyAgent;
 }

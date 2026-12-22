@@ -85,15 +85,15 @@ class TestOutputWriter:
     def test_record_events_updates_count_and_last_event(self, tmp_path):
         writer = OutputWriter(tmp_path / "out.json")
         lines = [
-            json.dumps({"type": "hook-native", "module": "libc.so", "symbol": "strcpy"}),
-            json.dumps({"type": "hook-java", "javaClass": "com.example.Foo", "method": "bar"}),
-            json.dumps({"type": "unknown"}),
+            '{"id":"1","timestamp":"t","type":"call","kind":"native","module":"libc.so","symbol":"strcpy"}',
+            '{"id":"2","timestamp":"t","type":"call","kind":"java","javaClass":"com.example.Foo","method":"bar"}',
+            '{"id":"3","timestamp":"t","type":"hook","state":"hooked","kind":"java","javaClass":"com.example.Foo","method":"bar"}',
             "not json",
         ]
 
         writer.record_events(lines)
 
-        assert writer.event_count == 4
+        assert writer.event_count == 2
         assert writer.last_event == "com.example.Foo.bar"
 
     def test_append_after_close_drops_events_without_reopening_the_file(self, tmp_path):

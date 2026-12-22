@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the static checks and the host unit tests at the same time, and print one line per check (docs/develop.md)."""
+"""Run the formatting, lint and type checks and the checks of the docs and generated files at the same time, and print one line per check (docs/develop.md)."""
 
 from __future__ import annotations
 
@@ -95,7 +95,6 @@ CHECKS = (
     Check("ruff", "Python lint", command("uv", "run", "ruff", "check", ".")),
     Check("ruff-format", "Python formatting", command("uv", "run", "ruff", "format", "--check", ".")),
     Check("pyright", "Python types of frooky/ and scripts/", command("uv", "run", "pyright")),
-    Check("unit", "host unit tests", command("uv", "run", "pytest", "tests/host/unit", "-q")),
     Check("typecheck", "TypeScript types of the agent, its tests and scripts", command("npm", "run", "--silent", "typecheck", cwd=AGENT_DIR)),
     Check("oxlint", "TypeScript lint of the agent, its tests and scripts", command("npm", "run", "--silent", "lint", cwd=AGENT_DIR)),
     Check("prettier", "formatting of TypeScript, JavaScript, JSON and Markdown", command("npm", "run", "--silent", "format:check", cwd=AGENT_DIR)),
@@ -152,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # GitHub shows the log of a step as a whole, so there is no file to point to.
     whole = args.verbose or "GITHUB_ACTIONS" in os.environ
-    log_dir = Path(tempfile.gettempdir()) / "frooky-check"
+    log_dir = Path(tempfile.gettempdir()) / "frooky-format-and-lint"
     failed = [result for result in results if not result.passed]
     for result in results if args.verbose else failed:
         if result.output:

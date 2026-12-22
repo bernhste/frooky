@@ -7,8 +7,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 
-import check
-from check import Check, command, em_dashes, main, misplaced_jsdoc
+import format_and_lint
+from format_and_lint import Check, command, em_dashes, main, misplaced_jsdoc
 
 EM_DASH = "\u2014"
 
@@ -24,10 +24,10 @@ def failing(output: str = "the problem") -> Check:
 @pytest.fixture
 def checks(monkeypatch, tmp_path):
     def use(*selected: Check) -> None:
-        monkeypatch.setattr(check, "CHECKS", selected)
+        monkeypatch.setattr(format_and_lint, "CHECKS", selected)
 
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-    monkeypatch.setattr(check.tempfile, "gettempdir", lambda: str(tmp_path))
+    monkeypatch.setattr(format_and_lint.tempfile, "gettempdir", lambda: str(tmp_path))
     return use
 
 
@@ -114,7 +114,7 @@ def test_main_prints_the_end_of_a_long_output_and_writes_all_of_it_to_a_file(che
     checks(failing("\n".join(lines)))
     assert main([]) == 1
     output = capsys.readouterr().out.splitlines()
-    log = tmp_path / "frooky-check" / "failing.log"
+    log = tmp_path / "frooky-format-and-lint" / "failing.log"
     assert f"The last 60 of 200 lines, all of them in {log}:" in output
     assert "line 141" in output
     assert "line 140" not in output
@@ -129,5 +129,5 @@ def test_main_prints_the_whole_output_on_github(checks, capsys, monkeypatch):
 
 
 def test_every_check_has_a_unique_name():
-    names = [each.name for each in check.CHECKS]
+    names = [each.name for each in format_and_lint.CHECKS]
     assert len(names) == len(set(names))

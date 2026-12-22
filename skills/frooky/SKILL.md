@@ -25,6 +25,7 @@ frooky is a [Frida](https://frida.re/)-based dynamic analysis tool for Android a
 
 ```yaml
 metadata:
+  id: crypto-symmetric-encryption
   name: Symmetric encryption
   platform: Android
   description: Records the transformation, the mode and the key of every Cipher the app uses.
@@ -74,7 +75,7 @@ Only `hookCollections` is required. Each collection names a class, type or modul
 
 ### 2. Format for Readability
 
-1. **One file per question.** Give it `metadata` with `name`, `platform` and a `description` that says what the events show.
+1. **One file per question.** Give it `metadata` with an `id`, `name`, `platform` and a `description` that says what the events show. The `id` names the file in every event (`hookFiles`), so several files can run together. For a file that looks for one risk, add `tags`, `severity` and `references`.
 2. **Order collections by the flow of the app.** For example key generation, then `init`, then `doFinal`.
 3. **Link the documentation of each hooked API.** Put a `# Docs: <url>` comment above a collection that hooks a public API (Android, iOS, libc, OpenSSL), so a reader can check the signature. The app's own classes need none.
 4. **Add the optional information that makes the output readable, above all parameter names.**

@@ -182,7 +182,7 @@ INFO   Session detached: process-terminated (pid 19240), 1.2 s after spawn, 0.6 
 INFO   No crash reported by Frida or the agent
 ```
 
-`-vv` adds the full crash report, the last message of the agent and the calls that failed. frooky watches `kill`, `tgkill`, `raise`, `exit`, `_exit`, `_Exit` and `quick_exit` of the C library, which `Process.killProcess()`, `System.exit()` and Swift's `exit()` end up in.
+The last record of the output file, [`session-end`](./output.md#session-end), has the reason too. `-vv` adds the full crash report, the last message of the agent and the calls that failed. frooky watches `kill`, `tgkill`, `raise`, `exit`, `_exit`, `_Exit` and `quick_exit` of the C library, which `Process.killProcess()`, `System.exit()` and Swift's `exit()` end up in.
 
 - **The app ends slightly later**, usually by about 20 ms for a call from Java code and 400 ms for one from native code, at most 1 s. Meanwhile, frooky saves the last events, which can be lost without `-v`.
 - **The app can detect it**, as it can any native hook.

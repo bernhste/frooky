@@ -78,9 +78,19 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
     laterHooks?: LaterHooks<THook[]>,
   ): Promise<Resolution<THook[] | null>[]>;
   // Idempotent: skips hooks already installed by a deferred lookup while still counting them as hooked.
-  public abstract registerHooks(hooks: THook[], source?: string): number;
+  public registerHooks(hooks: THook[], source?: string): number {
+    // Before the first of them can record a call, also when a lookup installs them on a thread of the app.
+    this.frookyAgent.tagHooks?.(hooks, source);
+    return this.installHooks(hooks, source);
+  }
+  protected abstract installHooks(hooks: THook[], source?: string): number;
   public abstract unregisterHooks(hooks: THook[]): void;
   public abstract describeInstalledHook(hook: THook): string | undefined;
+  // The fields that name the hooked method or function in the output, or undefined if the hook isn't installed.
+  public hookTarget(hook: THook, fridaTypes: boolean): Record<string, unknown> | undefined {
+    return this.describeInstalledHook(hook) === undefined ? undefined : this.targetOf(hook, fridaTypes);
+  }
+  protected abstract targetOf(hook: THook, fridaTypes: boolean): Record<string, unknown>;
   public abstract otherHooksOnSameFunction(hook: THook): THook[];
   // Override when hooks modify runtime state that script unload does not revert (e.g. Java replacements, Objective-C swizzles).
   public async prepareDetach(): Promise<void> {}

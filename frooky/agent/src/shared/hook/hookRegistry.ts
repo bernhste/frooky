@@ -1,12 +1,21 @@
 import type { LoadedHookEntry } from "./configDiff";
 import type { Hook, HookKind } from "./hook";
 import { filteredCallCount } from "./hook";
-import type { AlsoHookedBy, HookProgress, HookStatistic } from "./hookDescriptions";
+import type { AlsoHookedBy, HookProgress, HookStatistic, HookSummary } from "./hookDescriptions";
 import { configLabel } from "./hookDescriptions";
 
 export class HookRegistry {
   private readonly configs = new Map<string, Map<string, LoadedHookEntry>>();
+  private readonly hookFiles = new Map<string, string>();
   private anonymousConfigCount = 0;
+
+  hookFileOf(configId: string): string | undefined {
+    return this.hookFiles.get(configId);
+  }
+
+  setHookFile(configId: string, hookFile: string): void {
+    this.hookFiles.set(configId, hookFile);
+  }
 
   has(configId: string): boolean {
     return this.configs.has(configId);
@@ -38,6 +47,44 @@ export class HookRegistry {
       }
     }
     return { hooked, resolving: resolvingLookups.size, waiting: waitingLookups.size, notFound };
+  }
+
+  // One row per installed hook, i.e. per overload, and one per declaration without a hook.
+  summary(targetOf: (kind: HookKind, hook: Hook) => Record<string, unknown> | undefined): HookSummary[] {
+    const rows: HookSummary[] = [];
+    for (const [configId, entries] of this.configs) {
+      const hookFile = this.hookFiles.get(configId);
+      for (const entry of entries.values()) {
+        const { kind, state } = entry;
+        if (state === "removed") continue;
+        if (state !== "installed") {
+          const waiting = state !== "notFound";
+          rows.push({
+            hookFile,
+            kind,
+            target: entry.declaredTarget,
+            state: waiting ? "waiting" : "notFound",
+            recorded: 0,
+            filtered: 0,
+            ...(waiting && { waitsFor: entry.waitsFor }),
+          });
+          continue;
+        }
+        for (const hook of entry.hooks ?? []) {
+          const target = targetOf(kind, hook);
+          if (!target) continue;
+          rows.push({
+            hookFile: hook.hookFile ?? hookFile,
+            kind,
+            target,
+            state: "hooked",
+            recorded: hook.recordedCalls ?? 0,
+            filtered: filteredCallCount(hook),
+          });
+        }
+      }
+    }
+    return rows;
   }
 
   statistics(lookup?: (kind: HookKind) => HookLookup): HookStatistic[] {

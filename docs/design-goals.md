@@ -41,6 +41,8 @@ Other tools can write the hook files and read the events. frooky itself doesn't 
 - **Check in CI:** the same rules, as pass or fail for every build of an app.
 - **Event viewer:** a timeline of the events while the app runs.
 
+For such tools, a hook file describes itself in its [`metadata`](./hook-files.md#metadata), e.g. with an `id`, `tags` and a `severity`. The output passes it on, names the hook files of every event and says which hooks were active, see [Records](./output.md#records).
+
 ## Goals
 
 ### Structured Input and Output

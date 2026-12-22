@@ -22,7 +22,7 @@ _LOGO = [
 ]
 
 
-def _agent_frida_version() -> str:
+def agent_frida_version() -> str:
     version_path = files("frooky") / "agent" / "dist" / "version.json"
     return str(json.loads(version_path.read_text(encoding="utf-8"))["frida"])
 
@@ -41,7 +41,7 @@ def format_banner(device_frida_version: str | None, session_info: dict[str, str]
     frida_versions = {
         "Frida host": _format_version(frida.__version__),
         "Frida device": _format_version(device_frida_version),
-        "Frida agent": _format_version(_agent_frida_version()),
+        "Frida agent": _format_version(agent_frida_version()),
     }
     # Format as one group so values align, then separate Keys with a blank line.
     *session_lines, keys_line = _format_group({**session_info, "Keys": keys})

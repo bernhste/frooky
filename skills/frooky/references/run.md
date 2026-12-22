@@ -92,13 +92,15 @@ Without a terminal, e.g. in a script or an agent's shell, there is no status bar
 
 ## Events
 
-Each line of `output.ndjson` is one event. `jq . output.ndjson` pretty-prints it:
+Each line of `output.ndjson` is one record. An event is a record of the `type` `call`. `jq 'select(.type == "call")' output.ndjson` pretty-prints the events:
 
 ```json
 {
   "id": "0a6c400a-a7fe-44ab-8842-d1e4a67e0487",
   "timestamp": "2026-09-16T06:20:33.163Z",
-  "type": "hook-java",
+  "type": "call",
+  "kind": "java",
+  "hookFiles": ["crypto-symmetric-encryption"],
   "javaClass": "javax.crypto.Cipher",
   "method": "doFinal",
   "methodType": "instance",
@@ -113,7 +115,8 @@ Each line of `output.ndjson` is one event. `jq . output.ndjson` pretty-prints it
 
 | Field                               | Content                                                                                            |
 | ----------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `type`                              | `hook-java`, `hook-native`, `hook-objc` or `hook-swift`                                            |
+| `type`, `kind`                      | `call`, and the kind of hook: `java`, `native`, `objc` or `swift`                                  |
+| `hookFiles`                         | The hook files that recorded the call, by their `metadata.id`, or their path if they have none     |
 | `javaClass`, `method`, `methodType` | Java hooks. `$init` is a constructor                                                               |
 | `module`, `symbol` or `offset`      | Native hooks                                                                                       |
 | `objcClass`, `method`, `methodType` | Objective-C hooks. The class is the one whose implementation ran, e.g. `__NSCFData`                |
@@ -127,10 +130,26 @@ Each line of `output.ndjson` is one event. `jq . output.ndjson` pretty-prints it
 Empty fields are left out, e.g. the `returnValue` of a `void` method. 64-bit integers are decimal strings.
 
 ```bash
-jq -c 'select(.method == "doFinal") | .argsIn' output.ndjson   # the arguments of one method
-jq -r '[.javaClass, .method] | join(".")' output.ndjson | sort | uniq -c   # events per method
-jq -c 'select(.returnValue.errno)' output.ndjson               # failed native calls
+jq -c 'select(.type == "call" and .method == "doFinal") | .argsIn' output.ndjson   # the arguments of one method
+jq -r 'select(.type == "call") | [.javaClass, .method] | join(".")' output.ndjson | sort | uniq -c   # events per method
+jq -c 'select(.returnValue.errno)' output.ndjson                                   # failed native calls
+jq -c 'select(.type == "call" and (.hookFiles | index("crypto-symmetric-encryption")))' output.ndjson   # events of one hook file
 ```
+
+The other records describe the run, so the output can be read without the terminal:
+
+| `type`          | Content                                                                                                         |
+| --------------- | --------------------------------------------------------------------------------------------------------------- |
+| `session-start` | First line: the versions, the device, the app, and each hook file with its `id`, hash and `metadata`            |
+| `hook`          | The `state` of a hook when it changes: `hooked`, `waiting`, `notFound`, `skipped` (with a `reason`), `removed`  |
+| `session-end`   | Last line: why the run ended (`reason`), and per hook the calls it `recorded` and the calls its filters dropped |
+
+```bash
+jq -c 'select(.type == "hook" and .state != "hooked")' output.ndjson   # hooks that aren't installed
+jq -c 'select(.type == "session-end") | .hooks[] | select(.recorded == 0)' output.ndjson   # hooks without events
+```
+
+`-m` leaves these records out.
 
 Check the output against the question: every event should help to answer it, and every relevant call should be there. For a published demo, `-m` or `--format json` gives a shorter file.
 

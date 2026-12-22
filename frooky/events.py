@@ -39,9 +39,9 @@ def _swift_label(event: dict) -> str:
     return f"swift ({kind}, {method_type})" if method_type else f"swift ({kind})"
 
 
-# Keyed by the `type` of the agent's events (see docs/output.md).
+# Keyed by the `kind` of a `call` record (see docs/output.md).
 EVENT_KINDS: dict[str, EventKind] = {
-    "hook-java": EventKind(
+    "java": EventKind(
         label=lambda event: f"java ({event.get('methodType')})",
         style=EVENT_JAVA_STYLE,
         id_key="javaClass",
@@ -50,7 +50,7 @@ EVENT_KINDS: dict[str, EventKind] = {
         function_label="method",
         describe=lambda event: f"{event.get('javaClass')}.{event.get('method')}",
     ),
-    "hook-native": EventKind(
+    "native": EventKind(
         label=lambda event: "native",
         style=EVENT_NATIVE_STYLE,
         id_key="module",
@@ -59,7 +59,7 @@ EVENT_KINDS: dict[str, EventKind] = {
         function_label="function",
         describe=_describe_native,
     ),
-    "hook-objc": EventKind(
+    "objc": EventKind(
         label=lambda event: f"objc ({event.get('methodType')})",
         style=EVENT_OBJC_STYLE,
         id_key="objcClass",
@@ -68,7 +68,7 @@ EVENT_KINDS: dict[str, EventKind] = {
         function_label="method",
         describe=_describe_objc,
     ),
-    "hook-swift": EventKind(
+    "swift": EventKind(
         label=_swift_label,
         style=EVENT_SWIFT_STYLE,
         id_key="swiftType",
@@ -80,9 +80,12 @@ EVENT_KINDS: dict[str, EventKind] = {
 }
 
 
+CALL = "call"
+
+
 def event_kind(event: dict) -> EventKind | None:
-    event_type = event.get("type")
-    return EVENT_KINDS.get(event_type) if isinstance(event_type, str) else None
+    kind = event.get("kind")
+    return EVENT_KINDS.get(kind) if event.get("type") == CALL and isinstance(kind, str) else None
 
 
 def describe_event(event: object) -> str | None:

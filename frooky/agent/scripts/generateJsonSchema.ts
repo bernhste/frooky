@@ -114,8 +114,6 @@ function visitNodes(node: JsonSchemaNode, visit: (node: JsonSchemaNode) => void)
 for (const visit of [inlineConstrainedRefs, flattenStringEnums, rejectUnknownProperties]) {
   [jsonSchema, ...Object.values(definitions)].forEach((root) => visitNodes(root, visit));
 }
-// Metadata is informational and may contain arbitrary user fields.
-delete definitions.FrookyMetadata.additionalProperties;
 
 const formatted = JSON.stringify(jsonSchema, null, 2) + "\n";
 const outPaths = [docsOutPath, packageOutPath];

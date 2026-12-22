@@ -1,3 +1,4 @@
+import { closeCallGroup, openCallGroup } from "../shared/event/callGroup";
 import type { Hook } from "../shared/hook/hook";
 import { countFilteredCall, keepNativeFilteredCalls } from "../shared/hook/hook";
 import { logger } from "../shared/logger";
@@ -224,21 +225,33 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
     const hookArgs = args as unknown as A;
     let calls: HookCalls<H> | undefined;
     const hooks = hooked.hooks;
-    for (let i = 0; i < hooks.length; i++) {
-      const hook = hooks[i];
-      const call = hook.enter(context, hookArgs);
-      if (call === undefined || !hook.leave) continue;
-      (calls ??= []).push([hook, call]);
+    const tid = hooks.length > 1 ? Process.getCurrentThreadId() : undefined;
+    const grouped = tid !== undefined && openCallGroup(tid);
+    try {
+      for (let i = 0; i < hooks.length; i++) {
+        const hook = hooks[i];
+        const call = hook.enter(context, hookArgs);
+        if (call === undefined || !hook.leave) continue;
+        (calls ??= []).push([hook, call]);
+      }
+    } finally {
+      if (grouped) closeCallGroup(tid);
     }
     return calls;
   }
 
   private leaveNative(hooked: HookedFunction<H>, calls: HookCalls<H>, returnValue: NativePointer, errno: number, cpu: NativePointer): void {
     const context = { errno, context: cpuContextAt(cpu) } as unknown as InvocationContext;
-    for (let i = 0; i < calls.length; i++) {
-      const [hook, call] = calls[i];
-      // Skip hooks removed during the call.
-      if (hook.leave && hooked.hooks.includes(hook)) hook.leave(context, returnValue as unknown as R, call, errno);
+    const tid = calls.length > 1 ? Process.getCurrentThreadId() : undefined;
+    const grouped = tid !== undefined && openCallGroup(tid);
+    try {
+      for (let i = 0; i < calls.length; i++) {
+        const [hook, call] = calls[i];
+        // Skip hooks removed during the call.
+        if (hook.leave && hooked.hooks.includes(hook)) hook.leave(context, returnValue as unknown as R, call, errno);
+      }
+    } finally {
+      if (grouped) closeCallGroup(tid);
     }
   }
 
@@ -255,12 +268,18 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
       }
       let calls: HookCalls<H> | undefined;
       let changes: HookCalls<H> | undefined;
-      for (let i = 0; i < hooks.length; i++) {
-        const hook = hooks[i];
-        const call = hook.enter(this, args);
-        if (call === undefined) continue;
-        if (hook.leave) (calls ??= []).push([hook, call]);
-        if (hook.changeArgs) (changes ??= []).push([hook, call]);
+      const tid = hooks.length > 1 ? this.threadId : undefined;
+      const grouped = tid !== undefined && openCallGroup(tid);
+      try {
+        for (let i = 0; i < hooks.length; i++) {
+          const hook = hooks[i];
+          const call = hook.enter(this, args);
+          if (call === undefined) continue;
+          if (hook.leave) (calls ??= []).push([hook, call]);
+          if (hook.changeArgs) (changes ??= []).push([hook, call]);
+        }
+      } finally {
+        if (grouped) closeCallGroup(tid);
       }
       if (changes) for (const [hook, call] of changes) hook.changeArgs!(this, args, call);
       if (calls) this.hookCalls = calls;
@@ -272,12 +291,18 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
       // Capture errno before any agent code can clobber it.
       const errno = (this as UnixInvocationContext).errno ?? 0;
       let changes: HookCalls<H> | undefined;
-      for (let i = 0; i < calls.length; i++) {
-        const [hook, call] = calls[i];
-        // Skip hooks removed during the call.
-        if (!hook.leave || !hooked.hooks.includes(hook)) continue;
-        hook.leave(this, returnValue, call, errno);
-        if (hook.changeResult) (changes ??= []).push(calls[i]);
+      const tid = calls.length > 1 ? this.threadId : undefined;
+      const grouped = tid !== undefined && openCallGroup(tid);
+      try {
+        for (let i = 0; i < calls.length; i++) {
+          const [hook, call] = calls[i];
+          // Skip hooks removed during the call.
+          if (!hook.leave || !hooked.hooks.includes(hook)) continue;
+          hook.leave(this, returnValue, call, errno);
+          if (hook.changeResult) (changes ??= []).push(calls[i]);
+        }
+      } finally {
+        if (grouped) closeCallGroup(tid);
       }
       if (changes) for (const [hook, call] of changes) hook.changeResult!(this, returnValue, call);
     };

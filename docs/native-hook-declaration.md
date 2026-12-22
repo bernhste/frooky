@@ -171,7 +171,7 @@ hooks:
 
 frooky hooks the function at `<base address of libfoo.so> + 0x1a2b4`. Write the offset as a YAML number (`0x1a2b4`), which must be a whole number that isn't negative, or as a string of `0x` and hex digits (`"0x000000000001A2B4"`, leading zeros allowed). Any other string is rejected, e.g. one without `0x`, because `"1234"` could be meant as hex or decimal, or one with `0X` or spaces. Don't write leading zeros in an unquoted number without `0x`: `0001234` is the decimal number 1234.
 
-Events of these hooks contain `offset` instead of `symbol`, see [Output](./output.md#hook-native-events).
+Events of these hooks contain `offset` instead of `symbol`, see [Output](./output.md#native-events).
 
 ### Finding the Offset
 

@@ -19,8 +19,8 @@ export class NativeHookEvent extends HookEvent {
     this.hook = hook;
   }
 
-  get type() {
-    return "hook-native";
+  get kind() {
+    return "native" as const;
   }
 
   get module(): string {
@@ -41,6 +41,10 @@ export class NativeHookEvent extends HookEvent {
 
   protected targetFields(): Record<string, unknown> {
     return { module: this.module, symbol: this.symbol, offset: this.offset, address: this.address };
+  }
+
+  static targetOf(hook: NativeHook): Record<string, unknown> {
+    return new NativeHookEvent(hook, "").targetFields();
   }
 
   describeTarget(): string {

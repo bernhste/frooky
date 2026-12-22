@@ -18,8 +18,8 @@ export class ObjcHookEvent extends HookEvent {
     this.hook = hook;
   }
 
-  get type() {
-    return "hook-objc";
+  get kind() {
+    return "objc" as const;
   }
 
   get objcClass(): string {
@@ -36,6 +36,10 @@ export class ObjcHookEvent extends HookEvent {
 
   protected targetFields(): Record<string, unknown> {
     return { objcClass: this.objcClass, method: this.method, methodType: this.methodType };
+  }
+
+  static targetOf(hook: ObjcHook): Record<string, unknown> {
+    return new ObjcHookEvent(hook, undefined).targetFields();
   }
 
   describeTarget(): string {

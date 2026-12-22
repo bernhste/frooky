@@ -6,21 +6,26 @@ import type { CrashHookLookup, CrashReport } from "./shared/crashReporter";
 import { combineCrashHookLookups, installCrashReporter } from "./shared/crashReporter";
 import { DEFAULT_FROOKY_SETTINGS, DEFAULT_SETTING_LOG_LEVEL, PROGRESS_INTERVAL_MS } from "./shared/defaultValues";
 import type { BaseEvent } from "./shared/event/baseEvent";
+import { mergeSameRecords, onCallGroupClosed, openCallGroupOfThread } from "./shared/event/callGroup";
 import { EventSender } from "./shared/event/eventSender";
 import type { HookEvent } from "./shared/event/hookEvent";
+import type { HookState, HookStateDetails } from "./shared/event/hookStateEvent";
+import { HookStateEvent } from "./shared/event/hookStateEvent";
 import type { InputFrookyConfig } from "./shared/frookyConfig";
 import { mergeSettings } from "./shared/inputParsing/inputSettings";
 import type { HookToResolve, LoadedHookEntry } from "./shared/hook/configDiff";
 import { diffConfig } from "./shared/hook/configDiff";
 import type { Hook, HookKind } from "./shared/hook/hook";
 import { countRecordedCall } from "./shared/hook/hook";
-import type { CheckedHook, HookProgress, HookStatistic, LoadSummary } from "./shared/hook/hookDescriptions";
+import type { CheckedHook, HookProgress, HookStatistic, HookSummary, LoadSummary } from "./shared/hook/hookDescriptions";
 import { describeConfig, describeLoad } from "./shared/hook/hookDescriptions";
 import type { HookKindDefinition } from "./shared/hook/hookKind";
 import { COLLECTION_KINDS, normalizeKindHooks } from "./shared/hook/hookKind";
 import type { HookManager, LaterHooks, Resolution } from "./shared/hook/hookManager";
 import { isWaiting } from "./shared/hook/hookManager";
 import { HookRegistry } from "./shared/hook/hookRegistry";
+import type { SkippedHook } from "./shared/hook/skippedHooks";
+import { collectSkippedHooks } from "./shared/hook/skippedHooks";
 import { setTimeoutOnJsThread } from "./shared/jsThread";
 import type { LogLevel } from "./shared/logger";
 import { logger } from "./shared/logger";
@@ -32,6 +37,7 @@ import { errorMessage, plural } from "./shared/utils";
 
 type LoadedHookKind = HookKindDefinition & { manager: HookManager<any, any, any> };
 type InstalledHook = { hook: Hook; manager: HookManager<any, any, any> };
+type HookFileSource = { configId: string; hookFile: string; hookFilesText: string };
 
 const RECORDABLE_CHECK_DELAY_MS = 100;
 const MAX_UNRECORDABLE_EXAMPLES = 5;
@@ -55,6 +61,13 @@ export class FrookyAgent {
   private readonly hookKinds: LoadedHookKind[];
   private readonly kindsByName: Map<HookKind, LoadedHookKind>;
   private readonly registry = new HookRegistry();
+  private readonly fridaTypes: boolean;
+  // By the name of a hook file in log messages, which hook managers get as `source`.
+  private readonly sources = new Map<string, HookFileSource>();
+  // The hooks whose `hooked` record is written.
+  private readonly announcedHooks = new WeakSet<Hook>();
+  // By config, then by the JSON text of the skipped hook.
+  private readonly skippedHooks = new Map<string, Map<string, SkippedHook>>();
   private readonly reportProgress?: (progress: HookProgress) => void;
   private readonly unrecordableHooks?: (hooks: Hook[]) => Hook[];
   // By hook file, until checkRecordable() looks at them.
@@ -90,6 +103,10 @@ export class FrookyAgent {
       );
     }
     this.eventSender = new EventSender({ ...(sendEvents ? { sendFn: sendEvents } : {}), keepEmptyFields, fridaTypes });
+    this.fridaTypes = fridaTypes;
+    onCallGroupClosed((events) => {
+      for (const event of mergeSameRecords(events, keepEmptyFields, fridaTypes)) this.eventSender.push(event);
+    });
     logger.setVerbosity(logLevel);
     setFridaTypesInLogs(fridaTypes);
     logger.info(`Agent init: ${platformDisplayName(platform)} (${Process.platform}/${Process.arch}), pid ${Process.id}, Frida ${Frida.version}`);
@@ -200,7 +217,11 @@ export class FrookyAgent {
     retryNotFound = false,
     initializing?: Promise<void>[],
   ): Promise<LoadSummary> {
-    const label = describeConfig(inputFrookyConfig, configId);
+    const id = this.registry.idOf(configId);
+    const label = this.sourceLabel(inputFrookyConfig, configId, id);
+    const hookFile = inputFrookyConfig.metadata?.id ?? configId ?? id;
+    const previousHookFile = this.registry.hookFileOf(id);
+    this.sources.set(label, { configId: id, hookFile, hookFilesText: JSON.stringify([hookFile]) });
     logger.debug(`Parsing ${label}`);
 
     const displayName = platformDisplayName(this.platform);
@@ -224,12 +245,13 @@ export class FrookyAgent {
     }
 
     const declarationsByKind = new Map<LoadedHookKind, unknown[]>();
-    for (const hookKind of this.hookKinds) {
-      logger.debug(`Normalizing '${hookKind.kind}' hooks`);
-      declarationsByKind.set(hookKind, normalizeKindHooks(hookKind, inputFrookyConfig, frookySettings, label));
-    }
+    const { skipped } = collectSkippedHooks(() => {
+      for (const hookKind of this.hookKinds) {
+        logger.debug(`Normalizing '${hookKind.kind}' hooks`);
+        declarationsByKind.set(hookKind, normalizeKindHooks(hookKind, inputFrookyConfig, frookySettings, label));
+      }
+    });
 
-    const id = this.registry.idOf(configId);
     const { entries, toResolve, removedEntries, ...counts } = diffConfig(this.registry.get(id), declarationsByKind, retryNotFound);
     const allToResolve = [...toResolve.values()].flat();
     for (const { entry } of allToResolve) {
@@ -237,11 +259,15 @@ export class FrookyAgent {
       entry.state = "resolving";
     }
     for (const entry of removedEntries) {
+      this.recordRemoved(entry, previousHookFile ?? hookFile);
       if (entry.state === "installed" && entry.hooks) this.kindOf(entry.kind).manager.unregisterHooks(entry.hooks);
       entry.state = "removed";
       this.cancelLookups(entry);
     }
     this.registry.set(id, entries);
+    this.registry.setHookFile(id, hookFile);
+    if (previousHookFile !== undefined && previousHookFile !== hookFile) this.renameHookFile(entries.values(), previousHookFile, label);
+    this.recordSkipped(id, hookFile, skipped);
 
     const parsed = this.hookKinds
       .map((hookKind) => ({ count: declarationsByKind.get(hookKind)?.length ?? 0, kindLabel: `${hookKind.name} hook` }))
@@ -265,11 +291,87 @@ export class FrookyAgent {
     };
   }
 
+  // The name of the hook file in log messages. The path if another hook file has the same name.
+  private sourceLabel(inputFrookyConfig: InputFrookyConfig, configId: string | undefined, id: string): string {
+    const label = describeConfig(inputFrookyConfig, configId);
+    const owner = this.sources.get(label);
+    return owner === undefined || owner.configId === id ? label : (configId ?? `${label} ${id}`);
+  }
+
+  public tagHooks(hooks: Hook[], source?: string): void {
+    const file = source === undefined ? undefined : this.sources.get(source);
+    if (!file) return;
+    for (const hook of hooks) {
+      hook.hookFile = file.hookFile;
+      hook.hookFilesText = file.hookFilesText;
+    }
+  }
+
+  // Never dropped: the records of the calls that follow refer to it.
+  private recordHookState(
+    state: HookState,
+    hookFile: string | undefined,
+    kind: HookKind,
+    target: Record<string, unknown>,
+    details?: HookStateDetails,
+  ): void {
+    this.eventSender.push(new HookStateEvent(state, hookFile, kind, target, details), true);
+  }
+
+  private recordDeclared(state: HookState, entry: LoadedHookEntry, source: string, details?: HookStateDetails): void {
+    this.recordHookState(state, this.sources.get(source)?.hookFile, entry.kind, entry.declaredTarget, details);
+  }
+
+  private recordHooked(manager: HookManager<any, any, any>, kind: HookKind, hooks: Hook[]): void {
+    for (const hook of hooks) {
+      if (this.announcedHooks.has(hook)) continue;
+      const target = manager.hookTarget(hook, this.fridaTypes);
+      if (!target) continue;
+      this.announcedHooks.add(hook);
+      this.recordHookState("hooked", hook.hookFile, kind, target);
+    }
+  }
+
+  private recordRemoved(entry: LoadedHookEntry, hookFile: string): void {
+    if (entry.state !== "installed") {
+      this.recordHookState("removed", hookFile, entry.kind, entry.declaredTarget);
+      return;
+    }
+    const { manager } = this.kindOf(entry.kind);
+    for (const hook of entry.hooks ?? []) {
+      const target = this.announcedHooks.delete(hook) ? manager.hookTarget(hook, this.fridaTypes) : undefined;
+      if (target) this.recordHookState("removed", hook.hookFile ?? hookFile, entry.kind, target);
+    }
+  }
+
+  // The hooks that stay move to the new id of their hook file.
+  private renameHookFile(entries: Iterable<LoadedHookEntry>, previousHookFile: string, source: string): void {
+    for (const entry of entries) {
+      if (entry.state === "resolving") continue;
+      this.recordRemoved(entry, previousHookFile);
+      if (entry.state === "installed") {
+        this.tagHooks(entry.hooks ?? [], source);
+        this.recordHooked(this.kindOf(entry.kind).manager, entry.kind, entry.hooks ?? []);
+      } else if (entry.state !== "removed") {
+        this.recordDeclared(entry.state, entry, source, entry.state === "waiting" ? { waitsFor: entry.waitsFor } : undefined);
+      }
+    }
+  }
+
+  private recordSkipped(configId: string, hookFile: string, skipped: SkippedHook[]): void {
+    const known = this.skippedHooks.get(configId);
+    const current = new Map(skipped.map((hook) => [JSON.stringify(hook), hook]));
+    this.skippedHooks.set(configId, current);
+    for (const [key, { kind, target, reason }] of current) {
+      if (!known?.has(key)) this.recordHookState("skipped", hookFile, kind, target, { reason });
+    }
+  }
+
   // Pushes to initializing and targetReadyLookups before the first await so callers can await them.
   private async resolveAndRegisterHooks(
     manager: HookManager<any, any, any>,
     hooksToResolve: HookToResolve[],
-    kind: string,
+    kind: HookKind,
     source: string,
     initializing?: Promise<void>[],
   ): Promise<number> {
@@ -291,6 +393,8 @@ export class FrookyAgent {
       entry.hooks = entry.hooks ? [...entry.hooks, ...hooks] : hooks;
       entry.hookedCount = (entry.hookedCount ?? 0) + hookedCount;
       entry.state = "installed";
+      this.tagHooks(hooks, source);
+      this.recordHooked(manager, kind, hooks);
     };
     const install = (hookToResolve: HookToResolve, hooks: Hook[] | null) => {
       if (hookToResolve.entry.state === "removed") {
@@ -300,15 +404,18 @@ export class FrookyAgent {
       }
       if (!hooks) {
         hookToResolve.entry.state = "notFound";
+        this.recordDeclared("notFound", hookToResolve.entry, source);
         this.scheduleProgressReport();
         return;
       }
+      this.tagHooks(hooks, source);
       recordInstalled(hookToResolve, hooks, manager.registerHooks(hooks, source));
     };
     const reject = ({ entry }: HookToResolve, reason: unknown) => {
       if (entry.state !== "resolving" && entry.state !== "waiting") return;
       entry.state = "notFound";
       logger.warn(`Failed to hook ${entry.target} (${source}): ${errorMessage(reason)}`);
+      this.recordDeclared("notFound", entry, source, { reason: errorMessage(reason) });
       this.scheduleProgressReport();
     };
 
@@ -330,7 +437,9 @@ export class FrookyAgent {
       );
     } catch (e) {
       for (const { entry } of hooksToResolve) {
-        if (entry.state === "resolving") entry.state = "notFound";
+        if (entry.state !== "resolving") continue;
+        entry.state = "notFound";
+        this.recordDeclared("notFound", entry, source, { reason: errorMessage(e) });
       }
       this.scheduleProgressReport();
       logger.error(`Error while resolving ${kind} hooks of ${source}: ${String(e)}`);
@@ -368,7 +477,10 @@ export class FrookyAgent {
     // oxlint-disable-next-line typescript/await-thenable
     const allLookedUp = await Promise.all(lookedUp);
     markLookedUp();
-    this.reportWaiting(allLookedUp.filter((hookToResolve) => hookToResolve !== undefined));
+    this.reportWaiting(
+      allLookedUp.filter((hookToResolve) => hookToResolve !== undefined),
+      source,
+    );
     return countSuccessfulHooks;
   }
 
@@ -385,12 +497,13 @@ export class FrookyAgent {
     }
   }
 
-  private reportWaiting(hooksToResolve: HookToResolve[]): void {
+  private reportWaiting(hooksToResolve: HookToResolve[], source: string): void {
     const waiting = hooksToResolve.filter(({ entry }) => entry.state === "resolving");
     if (waiting.length === 0) return;
     const lookups = new Set<string>();
     for (const { entry } of waiting) {
       entry.state = "waiting";
+      this.recordDeclared("waiting", entry, source, { waitsFor: entry.waitsFor });
       lookups.add(entry.waitsFor);
     }
     for (const lookup of lookups) {
@@ -445,7 +558,9 @@ export class FrookyAgent {
   }
 
   public addEventToLog(event: HookEvent, hook?: Hook, decodeMs: number = 0): void {
-    this.eventSender.push(event);
+    const group = openCallGroupOfThread();
+    if (group) group.push(event);
+    else this.eventSender.push(event);
     if (hook) countRecordedCall(hook, decodeMs);
   }
 
@@ -471,6 +586,16 @@ export class FrookyAgent {
         otherHooksOnSameFunction: (hook) => [...manager.otherHooksOnSameFunction(hook), ...(hookedAddresses.hooksOfOtherKindsAt(hook) as Hook[])],
       };
     });
+  }
+
+  public hookSummary(): HookSummary[] {
+    const rows = this.registry.summary((kind, hook) => this.kindOf(kind).manager.hookTarget(hook, this.fridaTypes));
+    for (const [configId, skipped] of this.skippedHooks) {
+      const hookFile = this.registry.hookFileOf(configId);
+      for (const { kind, target, reason } of skipped.values())
+        rows.push({ hookFile, kind, target, state: "skipped", recorded: 0, filtered: 0, reason });
+    }
+    return rows;
   }
 
   // Resolves declarations across configs in one pass per kind without installing hooks.

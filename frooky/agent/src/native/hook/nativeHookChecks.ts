@@ -1,4 +1,5 @@
 import type { NativeHookDeclaration } from "../../shared/hook/hookDeclaration";
+import { reportSkippedHook } from "../../shared/hook/skippedHooks";
 import { describeNativeTarget } from "../../shared/inputParsing/inputNativeHookCollection";
 import { logger } from "../../shared/logger";
 import type { TargetPlatform } from "../../shared/platform";
@@ -100,6 +101,7 @@ export function skipBlockedFunction(hook: NativeHookDeclaration, platform: Targe
   const hint = blocked.runtime ? " Use the default QuickJS runtime to hook it." : "";
   const unmeasured = platform === "ios" ? " This was measured on Android; on iOS the hook is skipped as a precaution." : "";
   logger.warn(`Skipping hook for native function '${hook.symbol}' from module '${hook.module}': ${blocked.reason}.${hint}${unmeasured}`);
+  reportSkippedHook({ kind: "native", target: { module: hook.module, symbol: hook.symbol }, reason: blocked.reason });
   return true;
 }
 

@@ -6,6 +6,7 @@ What applies to every kind of hook.
 
 ```yaml
 metadata: # optional, changes nothing about the hooks
+  id: crypto-keystore-and-cipher
   name: Keystore and Cipher
   platform: Android # Android or iOS
   description: Records which keys the app creates and which ciphers use them.
@@ -19,7 +20,19 @@ hookCollections: # required
       - doFinal
 ```
 
-`metadata` takes `name`, `description`, `platform`, `category`, `author`, `version` (a whole number) and fields of your own. Everywhere else, frooky rejects an unknown key, e.g. a misspelled `callerFilters`.
+`metadata` takes these fields, all optional. frooky passes them on to the output and doesn't act on them, except for `id` and `platform`:
+
+| Field                           | Value                                                                                                      |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `id`                            | Letters, digits, `.`, `_` and `-`. Every event names its hook files by it. Unique among the files of a run |
+| `name`, `description`, `author` | Text                                                                                                       |
+| `platform`                      | `Android` or `iOS`                                                                                         |
+| `tags`, `references`            | Lists of texts, e.g. `[MASVS-CRYPTO-1, CWE-327]` and links                                                 |
+| `version`                       | A whole number                                                                                             |
+| `severity`                      | `info`, `low`, `medium`, `high` or `critical`                                                              |
+| `custom`                        | A map with fields of your own, e.g. `cwe: 327`                                                             |
+
+frooky rejects every other key, in `metadata` and everywhere else, e.g. a misspelled `callerFilters`. See [Metadata](https://github.com/frooky-org/frooky/blob/main/docs/hook-files.md#metadata).
 
 ## Forms
 

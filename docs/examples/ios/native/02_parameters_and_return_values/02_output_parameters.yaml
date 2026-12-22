@@ -19,7 +19,7 @@ hookCollections:
       - symbol: CC_SHA256
         params:
           - ["const void *", data, { slice: { length: len }, decoder: string }]
-          - [uint32_t, len]                                     # CC_LONG
+          - [uint32_t, len] # CC_LONG
           - ["unsigned char *", md, { direction: out, slice: { length: 32 } }]
         returns: "void *"
 

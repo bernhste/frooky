@@ -57,6 +57,8 @@ describe("JavaHookManager", () => {
         "id",
         "timestamp",
         "type",
+        "kind",
+        "hookFiles",
         "javaClass",
         "declaringClass",
         "method",

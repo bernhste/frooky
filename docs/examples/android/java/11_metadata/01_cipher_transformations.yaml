@@ -1,0 +1,37 @@
+metadata:
+  id: crypto-cipher-transformations
+  name: "Cipher Transformations (Android)"
+  description: |
+    Every field of `metadata`. frooky passes them on to the output and doesn't act on them.
+  platform: Android
+  tags: [MASVS-CRYPTO-1, inventory]
+  version: 1
+  author: frooky dev
+  severity: info
+  references:
+    - https://developer.android.com/reference/javax/crypto/Cipher#getInstance(java.lang.String)
+    - Internal test plan, chapter "Cryptography"
+  # Own fields only go here: any other key in `metadata` is rejected.
+  custom:
+    cwe: 327
+    owner: team-crypto
+
+# Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
+# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/11_metadata/*.yaml
+# See:    docs/hook-files.md#metadata, docs/output.md#session-records
+
+hookCollections:
+  # Docs: https://developer.android.com/reference/javax/crypto/Cipher#getInstance(java.lang.String)
+  - javaClass: javax.crypto.Cipher
+    hooks:
+      - method: getInstance
+        params:
+          - [java.lang.String, transformation]
+
+# Expected events:
+#   Cipher.getInstance("AES/GCM/NoPadding"): one event for this file and 03_without_id.yaml, which record the call in
+#   the same way: "hookFiles": ["crypto-cipher-transformations", "docs/examples/android/java/11_metadata/03_without_id.yaml"]
+# Expected records:
+#   session-start: this file under "hookFiles", with its `id`, `path`, `sha256` and the whole `metadata`
+#   hook:          "state": "hooked", "hookFile": "crypto-cipher-transformations"
+#   session-end:   this hook with "recorded": 1, "filtered": 0

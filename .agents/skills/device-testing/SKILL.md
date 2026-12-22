@@ -5,7 +5,7 @@ description: Use when running or debugging frooky tests that need an Android emu
 
 # Testing against a device
 
-Device runs are the slowest checks: start them in the background and run `uv run scripts/check.py` (host unit tests and static checks) meanwhile, but never two runs on the same device (see "Run in Parallel, Don't Block" in `AGENTS.md`).
+Device runs are the slowest checks: start them in the background and run `uv run scripts/format_and_lint.py` and the host unit tests (`uv run pytest tests/host/unit`) meanwhile, but never two runs on the same device (see "Run in Parallel, Don't Block" in `AGENTS.md`).
 
 **Run a finished change on all devices** (`-a`): the x86_64 and ARM64 Android emulators, the iOS Simulator and the iPhone, not only the local emulator. Phones are ARM64, and stack traces, thread suspension and hook code differ there. The user may be using a device, so say which devices a long run takes, and name each device that wasn't reachable.
 
@@ -48,7 +48,7 @@ npm run test:android -- -U                                          # -D <serial
 
 This spawns `value_passing_java.frooky.target.app` (`FRIDA_TEST_APP=<package>` overrides it) and runs every `*.test.ts` under `src/` except `src/ios/` inside it with `frida-test`. Keep Android, shared, gum, and native unit tests independent of `MastgTest` methods in the target app; the target app is used purely as a clean, consistent host process across devices and API levels. On iOS, native macOS runs use `npm run test:ios:simulator` (`fridaMode: local`), while from the devcontainer you build and install the target app on macOS (`uv run scripts/target_apps.py build -p ios --gadget` or `--sdk device --gadget --gum-graft`, then `uv run scripts/devices.py install`), and run `uv run scripts/devices.py test-agent -d <ios-id>` (alias `test-unit`, which restarts the Gadget app via Appium and attaches over `-H <fridaHost> -n Gadget`); see `docs/develop.md#testing-on-ios`.
 
-frida-test takes the device like frida does: `-U`, `-D <serial>`, or `$FRIDA_DEVICE`. Without any of them it uses `$FRIDA_HOST`, else the local device, so pass `-U` or `-D`. `uv run pytest tests/agent/unit` and `scripts/devices.py test-agent` pick the device themselves and check that the target app is installed. To run on every device in parallel (running `./src/shared` and `./src/FrookyAgent.*.test.ts` once unless `--full` is passed), use `uv run scripts/devices.py test-agent -a` (`-j 1` for sequential). While iterating, run only the affected tests, and the whole suite once when the change is finished ("Testing Guide" in `AGENTS.md`): pass explicit paths to `frida-test:android`, which spawns the same app, and `-g <regex>` to run only the tests whose `describe()` and `it()` titles, joined by spaces, match it (case-insensitively; the others are reported as skipped):
+frida-test takes the device like frida does: `-U`, `-D <serial>`, or `$FRIDA_DEVICE`. Without any of them it uses `$FRIDA_HOST`, else the local device, so pass `-U` or `-D`. `uv run pytest tests/agent/unit` and `scripts/devices.py test-agent` pick the device themselves and check that the target app is installed. To run on every device in parallel (running `./src/shared` on one of them only, unless `--full` is passed), use `uv run scripts/devices.py test-agent -a` (`-j 1` for sequential). While iterating, run only the affected tests, and the whole suite once when the change is finished ("Testing Guide" in `AGENTS.md`): pass explicit paths to `frida-test:android`, which spawns the same app, and `-g <regex>` to run only the tests whose `describe()` and `it()` titles, joined by spaces, match it (case-insensitively; the others are reported as skipped):
 
 ```bash
 npm run frida-test:android -- -U ./src/android/decoders/android/os
@@ -73,7 +73,7 @@ uv run scripts/devices.py test-integration -k <pattern>   # -d <id> | --platform
 - `uv run scripts/target_apps.py build -p android <app>` and `uv run scripts/devices.py install <app> -d <id>` narrow building and installing to one app or device (`-c` on `target_apps.py build` forces a clean rebuild). `uv run scripts/devices.py delete [<app>] -d <id>` uninstalls them.
 - Package ids are `<target-app with - replaced by _>.frooky.target.app`, e.g. `value_passing_java.frooky.target.app`.
 - Test methods in the target app live in `tests/target-apps/android/<app>/MastgTest.kt` (or the C sources for `value-passing-native`). Assertions compare against the literal values in those files, so change both together.
-- The fixtures (`run_frooky`, `run_frooky_spawn`, `find_matched_events`, ...) and the rules for a new test are in `tests/host/integration/AGENTS.md`. `output.ndjson` is NDJSON: each line is one event object.
+- The fixtures (`run_frooky`, `run_frooky_spawn`, `find_matched_events`, ...) and the rules for a new test are in `tests/host/integration/AGENTS.md`. `output.ndjson` is NDJSON: each line is one record, an event (`type: call`) or one of the session records (`docs/output.md`).
 
 ## 4. Manual end-to-end check
 

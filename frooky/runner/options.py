@@ -8,6 +8,8 @@ from pathlib import Path
 class RunnerOptions:
     hook_paths: list[Path]
     output_path: Path
+    # Each hook file as it is given on the command line, by its resolved path: the id of a file without `metadata.id`.
+    hook_file_names: dict[Path, str] = field(default_factory=dict)
     device_id: str | None = None
     use_usb: bool = False
     remote: bool = False

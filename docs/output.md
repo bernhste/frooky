@@ -1,16 +1,22 @@
 # Output Format
 
-frooky writes every recorded call as an event to `output.ndjson` (`output.json` with `--format json`), or to the file given with `-o`. The file is overwritten on every run, see [Security](./security.md#the-output-file). It only contains events, the log messages are shown in the terminal.
+frooky writes every recorded call as an event to `output.ndjson` (`output.json` with `--format json`), or to the file given with `-o`. Around the events, [three other records](#session-records) say what ran, which hooks were active and how the run ended. The file is overwritten on every run, see [Security](./security.md#the-output-file). The log messages are shown in the terminal.
 
 <!-- TOC -->
 
+- [Records](#records)
 - [Common Event Fields](#common-event-fields)
+  - [`hookFiles`](#hookfiles)
   - [`hashCode`](#hashcode)
-- [`hook-java` Events](#hook-java-events)
+- [Java Events](#java-events)
   - [Java Types in Events](#java-types-in-events)
-- [`hook-native` Events](#hook-native-events)
-- [`hook-objc` Events (iOS)](#hook-objc-events-ios)
-- [`hook-swift` Events (iOS, Preview)](#hook-swift-events-ios-preview)
+- [Native Events](#native-events)
+- [Objective-C Events (iOS)](#objective-c-events-ios)
+- [Swift Events (iOS, Preview)](#swift-events-ios-preview)
+- [Session Records](#session-records)
+  - [`session-start`](#session-start)
+  - [`hook`](#hook)
+  - [`session-end`](#session-end)
 - [Minimal Output](#minimal-output)
 - [JSON Output](#json-output)
 - [Printing Events to the Terminal](#printing-events-to-the-terminal)
@@ -22,20 +28,41 @@ By default, the file is NDJSON: each line is one JSON object. `jq . output.ndjso
 | Option                                               | Output                                                                 |
 | ---------------------------------------------------- | ---------------------------------------------------------------------- |
 | [`--format json`](#json-output)                      | One JSON array, formatted to be readable                               |
-| [`--minimal`](#minimal-output)                       | Only the essential fields                                              |
+| [`--minimal`](#minimal-output)                       | Only the events, with their essential fields                           |
 | `--keep-empty-fields`                                | Also the [fields that are empty](#common-event-fields)                 |
 | [`--frida-types`](#java-types-in-events)             | Java types in the syntax of Frida                                      |
 | [`--print-events`](#printing-events-to-the-terminal) | Events in the terminal too. Not affected by `--format` and `--minimal` |
 
+## Records
+
+Each line is one record, and `type` says which:
+
+| `type`                            | When                          | Content                                                                   |
+| --------------------------------- | ----------------------------- | ------------------------------------------------------------------------- |
+| [`session-start`](#session-start) | First line                    | The versions, the device, the app, and each hook file with its `metadata` |
+| [`hook`](#hook)                   | Each change of a hook's state | Whether a hook is `hooked`, `waiting`, `notFound`, `skipped` or `removed` |
+| [`call`](#common-event-fields)    | Each recorded call            | The event: the method or function, its arguments and its return value     |
+| [`session-end`](#session-end)     | Last line                     | Why the run ended, how long it took, and the calls each hook recorded     |
+
+Every record has an `id`, a `timestamp` and a `type`. A file without `session-end` is from a run that didn't end normally, e.g. because frooky was killed.
+
+To read only the events of one hook file, e.g. with [jq](https://jqlang.org/):
+
+```bash
+jq -c 'select(.type == "call" and (.hookFiles | index("crypto-ecb-mode")))' output.ndjson
+```
+
 ## Common Event Fields
 
-The fields of an event always have this order. The fields that name the hooked method or function come after `type`, and depend on the kind of hook.
+An event is a record of the type `call`. Its fields always have this order. The fields that name the hooked method or function come after `hookFiles`, and depend on the kind of hook.
 
 | Field         |       Type       | Description                                                                                                                              |
 | ------------- | :--------------: | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `id`          |     `string`     | Unique identifier (UUID)                                                                                                                 |
 | `timestamp`   |     `string`     | When the call returned, threw or completed, in ISO 8601 UTC. ¹                                                                           |
-| `type`        |     `string`     | `hook-java`, `hook-native`, `hook-objc` or `hook-swift`                                                                                  |
+| `type`        |     `string`     | `call`                                                                                                                                   |
+| `kind`        |     `string`     | The kind of hook: `java`, `native`, `objc` or `swift`                                                                                    |
+| `hookFiles`   |    `string[]`    | The hook files whose hooks recorded the call, see [below](#hookfiles)                                                                    |
 | `hashCode`    |     `string`     | The object or function of the call, as a 32-bit hash in hex, see [below](#hashcode)                                                      |
 | `argsIn`      | `DecodedValue[]` | Arguments decoded on entry (`direction: in` or `inout`)                                                                                  |
 | `argsOut`     | `DecodedValue[]` | Arguments decoded on return (`direction: out` or `inout`)                                                                                |
@@ -68,6 +95,16 @@ Empty fields are left out: `argsIn` and `argsOut` without arguments, the `return
 
 If a Java method throws, its `out` parameters aren't decoded. The error of a Swift method is described as an `NSError`, or by its address if it can't be bridged. See [`04_exceptions.yaml`](./examples/android/java/02_parameters_and_return_values/04_exceptions.yaml).
 
+### `hookFiles`
+
+`hookFiles` names each hook file by the `id` of its [`metadata`](./hook-files.md#metadata), or by its path as given on the command line if it has none. [`session-start`](#session-start) has the `metadata` of each of them.
+
+- **One event per call and content:** if hooks of several hook files record a call in exactly the same way, frooky writes one event and lists these files.
+- **A hook that shows the call differently has its own event,** e.g. with another parameter name, decoder or stack trace setting.
+- **A hook file whose filter drops the call isn't listed.**
+
+Example: [`11_metadata`](./examples/android/java/11_metadata/), three hook files on `Cipher.getInstance`.
+
 ### `hashCode`
 
 Events with the same `hashCode` are about the same object or function.
@@ -83,7 +120,7 @@ An argument or return value decoded with [`decoder: hashCode`](./decoders.md#has
 - **One run:** the hash codes of the next run are different.
 - **Two objects can have the same one:** hash codes can collide, and on iOS a new object can get the address of one that was freed.
 
-## `hook-java` Events
+## Java Events
 
 | Field            | Description                                                                                                           |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -96,7 +133,9 @@ An argument or return value decoded with [`decoder: hashCode`](./decoders.md#has
 {
   "id": "0929f0ce-2701-429e-aa19-30bd99c272db",
   "timestamp": "2026-09-14T14:19:02.635Z",
-  "type": "hook-java",
+  "type": "call",
+  "kind": "java",
+  "hookFiles": ["hooks.yaml"],
   "javaClass": "org.owasp.mastestapp.MastgTest",
   "method": "receiveString",
   "methodType": "instance",
@@ -129,7 +168,7 @@ Events write types and classes as in Java, with the package, however the hook fi
 
 Anonymous classes, e.g. `MastgTest$run$1`, stack traces and decoded values always have the names of the runtime, with `$`.
 
-## `hook-native` Events
+## Native Events
 
 | Field     | Description                                                                                                                         |
 | --------- | ----------------------------------------------------------------------------------------------------------------------------------- |
@@ -142,7 +181,9 @@ Anonymous classes, e.g. `MastgTest$run$1`, stack traces and decoded values alway
 {
   "id": "8309092a-850c-4951-92b6-3440447440d0",
   "timestamp": "2026-09-14T14:43:57.333Z",
-  "type": "hook-native",
+  "type": "call",
+  "kind": "native",
+  "hookFiles": ["hooks.yaml"],
   "module": "libreceiveFundamentalReference.so",
   "symbol": "reverse_byte_array",
   "address": "0x763e4c3a2f10",
@@ -161,7 +202,7 @@ Anonymous classes, e.g. `MastgTest$run$1`, stack traces and decoded values alway
 }
 ```
 
-## `hook-objc` Events (iOS)
+## Objective-C Events (iOS)
 
 | Field        | Description                                     |
 | ------------ | ----------------------------------------------- |
@@ -173,7 +214,9 @@ Anonymous classes, e.g. `MastgTest$run$1`, stack traces and decoded values alway
 {
   "id": "5f0d6c47-1a43-4f5e-9a51-7f1c2e1c9b10",
   "timestamp": "2026-12-04T10:21:07.412Z",
-  "type": "hook-objc",
+  "type": "call",
+  "kind": "objc",
+  "hookFiles": ["hooks.yaml"],
   "objcClass": "NSUserDefaults",
   "method": "setObject:forKey:",
   "methodType": "instance",
@@ -185,7 +228,7 @@ Anonymous classes, e.g. `MastgTest$run$1`, stack traces and decoded values alway
 }
 ```
 
-## `hook-swift` Events (iOS, Preview)
+## Swift Events (iOS, Preview)
 
 | Field        | Description                                                                                                                                               |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -201,7 +244,9 @@ Arguments without a name in `params` are named by their label, and generic param
 {
   "id": "0b8e0f3e-3c39-4c0e-8f0e-6b6e0e1a2c44",
   "timestamp": "2026-12-04T10:21:07.415Z",
-  "type": "hook-swift",
+  "type": "call",
+  "kind": "swift",
+  "hookFiles": ["hooks.yaml"],
   "swiftType": "MASTestApp.MastgTest",
   "swiftKind": "struct",
   "method": "passString(_:)",
@@ -212,9 +257,138 @@ Arguments without a name in `params` are named by their label, and generic param
 }
 ```
 
+## Session Records
+
+These records make the output readable without the hook files and the terminal, e.g. for a tool that checks the events against rules. frooky passes the `metadata` of a hook file on and doesn't act on it. Shortened records of one run of the three hook files in [`11_metadata`](./examples/android/java/11_metadata/):
+
+### `session-start`
+
+| Field       | Description                                                                                                                                                    |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `frooky`    | The version of frooky                                                                                                                                          |
+| `frida`     | The versions of Frida: `host`, `device` and the one the `agent` was built with                                                                                 |
+| `runtime`   | `qjs` or `v8`, see [JavaScript Runtime](./cli.md#javascript-runtime-quickjs-or-v8)                                                                             |
+| `device`    | `name`, `platform` (`Android` or `iOS`), and what the device reports: `os` (its version) and `arch`                                                            |
+| `target`    | `pid`, `spawned`, and what is known of the app: `identifier`, `name`, `version` and `build`                                                                    |
+| `hookFiles` | Each hook file: the `id` that [`hookFiles`](#hookfiles) of an event refers to, the `path` as given, the `sha256` of the file, and its `metadata` if it has any |
+
+```json
+{
+  "id": "2d6af8e9-fbde-453b-9537-aefe42309e0e",
+  "timestamp": "2026-12-22T10:57:13.473Z",
+  "type": "session-start",
+  "frooky": "0.13.0",
+  "frida": { "host": "17.32.1", "device": "17.32.1", "agent": "17.32.1" },
+  "runtime": "qjs",
+  "device": { "name": "Android Emulator 5554", "platform": "Android", "os": "15", "arch": "x64" },
+  "target": {
+    "identifier": "value_passing_java.frooky.target.app",
+    "name": "frooky: value-passing-java",
+    "pid": 2567,
+    "spawned": false,
+    "version": "1.0",
+    "build": "1"
+  },
+  "hookFiles": [
+    {
+      "id": "crypto-ecb-mode",
+      "path": "docs/examples/android/java/11_metadata/02_ecb_mode.yaml",
+      "sha256": "ed7df8354f46254f3890c66f53e7bbe9732d8b4fb6ec594dcdad7420240f4717",
+      "metadata": {
+        "id": "crypto-ecb-mode",
+        "name": "Block Cipher in ECB Mode (Android)",
+        "platform": "Android",
+        "tags": ["MASVS-CRYPTO-1", "CWE-327"],
+        "version": 1,
+        "severity": "high",
+        "references": ["https://cwe.mitre.org/data/definitions/327.html"]
+      }
+    },
+    {
+      "id": "docs/examples/android/java/11_metadata/03_without_id.yaml",
+      "path": "docs/examples/android/java/11_metadata/03_without_id.yaml",
+      "sha256": "53f9c9919e53091264da2a830455c355d230f539ef50153bd5f165ba027f1ff8",
+      "metadata": { "name": "A Hook File Without an Id (Android)", "platform": "Android", "version": 1 }
+    }
+  ]
+}
+```
+
+- **The hook files are those of the start.** A hook file that changes in [watch mode](./cli.md#watch-mode) gets no new `session-start`: its [`hook`](#hook) records show which hooks were removed and added.
+- **Its `timestamp` and the one of `session-end` are from the computer that runs frooky,** all others from the device. The order of the lines is the order of the records.
+
+### `hook`
+
+One record for each hook, whenever its state changes. A hook is named by the same fields as its events, e.g. `javaClass`, `method` and `methodType`, plus `params` with the types of the overload for Java and Swift. A hook that isn't installed is named as the hook file declares it, which can be a pattern.
+
+| Field      | Description                                                                              |
+| ---------- | ---------------------------------------------------------------------------------------- |
+| `state`    | See below                                                                                |
+| `hookFile` | The hook file of the hook, named as in [`hookFiles`](#hookfiles)                         |
+| `kind`     | `java`, `native`, `objc` or `swift`                                                      |
+| `waitsFor` | For `waiting`: the class or module that isn't loaded yet                                 |
+| `reason`   | For `skipped`, and for `notFound` if frooky can say more than that the hook wasn't found |
+
+| `state`    | Meaning                                                                                                                                                                                           |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hooked`   | Installed: calls from here on are recorded. One record per overload or matched method                                                                                                             |
+| `waiting`  | Its class or module isn't loaded yet. `hooked` follows when it loads                                                                                                                              |
+| `notFound` | The class has no such method, or the module no such function                                                                                                                                      |
+| `skipped`  | frooky doesn't install it, e.g. a [blocked function](./startup-and-stability.md#blocked-functions) or a filter that can't work. Only known for a hook that is skipped while its hook file is read |
+| `removed`  | The hook file no longer declares it, see [watch mode](./cli.md#watch-mode)                                                                                                                        |
+
+```json
+{
+  "id": "5bb918da-6dbf-4bad-9db9-5b9cd7f7bbfb",
+  "timestamp": "2026-12-22T10:57:12.312Z",
+  "type": "hook",
+  "state": "hooked",
+  "hookFile": "crypto-ecb-mode",
+  "kind": "java",
+  "javaClass": "javax.crypto.Cipher",
+  "method": "getInstance",
+  "methodType": "static",
+  "params": ["java.lang.String"]
+}
+```
+
+### `session-end`
+
+| Field      | Description                                                                                                                                                |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reason`   | `user-interrupt` (Ctrl+C), `error`, or why Frida lost the app, e.g. `process-terminated`                                                                   |
+| `message`  | The text of an error or a crash                                                                                                                            |
+| `duration` | Seconds since frooky attached to the app                                                                                                                   |
+| `hooks`    | Each hook as in its last [`hook`](#hook) record, with the calls it `recorded` and the calls its filters dropped (`filtered`). Not there if the app is gone |
+
+```json
+{
+  "id": "0635fe3e-9bc5-48aa-bb57-bf6803fea268",
+  "timestamp": "2026-12-22T10:57:15.791Z",
+  "type": "session-end",
+  "reason": "user-interrupt",
+  "duration": 2.365,
+  "hooks": [
+    {
+      "hookFile": "crypto-ecb-mode",
+      "kind": "java",
+      "javaClass": "javax.crypto.Cipher",
+      "method": "getInstance",
+      "methodType": "static",
+      "params": ["java.lang.String"],
+      "state": "hooked",
+      "recorded": 0,
+      "filtered": 1
+    }
+  ]
+}
+```
+
+A call that several hook files record in the same way is one event, and counts as `recorded` for each of their hooks.
+
 ## Minimal Output
 
-`-m`/`--minimal` only writes these fields, in the same structure as the full output:
+`-m`/`--minimal` only writes the events, without the [session records](#session-records), and only these fields, in the same structure as the full output:
 
 | Field                                           | Difference to the full output                                                        |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------ |
@@ -223,7 +397,7 @@ Arguments without a name in `params` are named by their label, and generic param
 | `argsIn`, `argsOut`, `returnValue`              | No declared `type` and no `hashCode`. Types inside a value stay, and so does `errno` |
 | `exception`, `stackTrace`                       | None                                                                                 |
 
-The example of [`hook-java`](#hook-java-events) becomes:
+The example of a [Java event](#java-events) becomes:
 
 ```json
 {
@@ -243,7 +417,7 @@ Without `timestamp`, the order of the events is what is left of their timing: it
 
 ## JSON Output
 
-`--format json` writes one JSON array instead of one event per line. The events have the same fields, values and order, here with `--minimal`:
+`--format json` writes one JSON array instead of one record per line. The records have the same fields, values and order, here with `--minimal`:
 
 ```json
 [
@@ -256,13 +430,13 @@ Without `timestamp`, the order of the events is what is left of their timing: it
 ]
 ```
 
-Nested values stay on one line up to 100 characters, and long strings are never cut. The file is valid JSON after every batch of events, also if frooky is killed. Without events, it contains `[]`.
+Nested values stay on one line up to 100 characters, and long strings are never cut. The file is valid JSON after every batch of events, also if frooky is killed. Before the first record, it contains `[]`.
 
 Tools that read one event per line, e.g. `tail -f` or a log collector, need the default format.
 
 ## Printing Events to the Terminal
 
-With `-e`/`--print-events`, frooky also prints each event as a box. Press `e` while frooky runs to show or hide them.
+With `-e`/`--print-events`, frooky also prints each event as a box, but not the other records. Press `e` while frooky runs to show or hide them.
 
 ```text
 ┌─ java (instance) ─────────────────────────────────────────────

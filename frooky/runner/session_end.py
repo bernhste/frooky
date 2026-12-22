@@ -75,6 +75,22 @@ class SessionEnd:
     def exit_code(self) -> int:
         return 0 if self.stop_reason in (None, USER_INTERRUPT) else 1
 
+    # For the `session-end` record: a fixed word, i.e. Frida's reason, "user-interrupt" or "error".
+    @property
+    def reason(self) -> str:
+        if self.stop_reason is None:
+            return "stopped"
+        if self.stop_reason == USER_INTERRUPT:
+            return "user-interrupt"
+        return "error" if self.stop_reason.startswith("error: ") else self.stop_reason
+
+    @property
+    def message(self) -> str | None:
+        if self.reason == "error" and self.stop_reason:
+            return self.stop_reason.removeprefix("error: ")
+        text = self._reason_text()
+        return text if text.startswith("process crashed") else None
+
     def describe(self) -> str:
         # Escape untrusted text such as a crash summary containing app module names.
         return escape_controls(self._reason_text())

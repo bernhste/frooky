@@ -216,7 +216,7 @@ class TestMain:
 
     def test_rejects_multiple_device_selectors(self, monkeypatch, tmp_path, capsys):
         hooks_file = tmp_path / "hooks.yaml"
-        hooks_file.write_text("category: TEST\nhooks: []\n")
+        hooks_file.write_text("hookCollections: []\n")
         monkeypatch.setattr("sys.argv", ["frooky", "-F", "-U", "-D", "some-device", str(hooks_file)])
 
         with pytest.raises(SystemExit) as exc_info:
@@ -237,7 +237,7 @@ class TestMain:
 
     def test_missing_user_script_errors(self, monkeypatch, tmp_path, capsys):
         hooks_file = tmp_path / "hooks.yaml"
-        hooks_file.write_text("category: TEST\nhooks: []\n")
+        hooks_file.write_text("hookCollections: []\n")
         missing_script = tmp_path / "missing.js"
         monkeypatch.setattr("sys.argv", ["frooky", "-F", "-l", str(missing_script), str(hooks_file)])
 
@@ -249,7 +249,7 @@ class TestMain:
 
     def test_missing_agent_dist_exits(self, monkeypatch, tmp_path, capsys):
         hooks_file = tmp_path / "hooks.yaml"
-        hooks_file.write_text("category: TEST\nhooks: []\n")
+        hooks_file.write_text("hookCollections: []\n")
         monkeypatch.setattr("sys.argv", ["frooky", "-F", str(hooks_file)])
         monkeypatch.setattr("frooky.cli.files", lambda _pkg: tmp_path / "no-such-package")
 
@@ -261,7 +261,7 @@ class TestMain:
 
     def test_runtime_is_passed_to_the_runner(self, monkeypatch, tmp_path, stub_runner):
         hooks_file = tmp_path / "hooks.yaml"
-        hooks_file.write_text("category: TEST\nhooks: []\n")
+        hooks_file.write_text("hookCollections: []\n")
         monkeypatch.setattr("sys.argv", ["frooky", "-F", "--runtime", "v8", str(hooks_file)])
 
         main()
@@ -271,7 +271,7 @@ class TestMain:
 
     def test_minimal_is_passed_to_the_runner(self, monkeypatch, tmp_path, stub_runner):
         hooks_file = tmp_path / "hooks.yaml"
-        hooks_file.write_text("category: TEST\nhooks: []\n")
+        hooks_file.write_text("hookCollections: []\n")
         monkeypatch.setattr("sys.argv", ["frooky", "-F", "-m", str(hooks_file)])
 
         main()
@@ -280,7 +280,7 @@ class TestMain:
 
     def test_format_is_passed_to_the_runner(self, monkeypatch, tmp_path, stub_runner):
         hooks_file = tmp_path / "hooks.yaml"
-        hooks_file.write_text("category: TEST\nhooks: []\n")
+        hooks_file.write_text("hookCollections: []\n")
         monkeypatch.setattr("sys.argv", ["frooky", "-F", "--format", "json", str(hooks_file)])
 
         main()
@@ -289,7 +289,7 @@ class TestMain:
 
     def test_builds_options_and_runs(self, monkeypatch, tmp_path, stub_runner):
         hooks_file = tmp_path / "hooks.yaml"
-        hooks_file.write_text("category: TEST\nhooks: []\n")
+        hooks_file.write_text("hookCollections: []\n")
         script_file = tmp_path / "script.js"
         script_file.write_text("console.log('hi')")
         output_path = tmp_path / "out.json"
@@ -317,6 +317,7 @@ class TestMain:
         stub_runner.assert_called_once()
         options = stub_runner.call_args.args[0]
         assert options.hook_paths == [hooks_file.resolve()]
+        assert options.hook_file_names == {hooks_file.resolve(): str(hooks_file)}
         assert options.user_scripts == [script_file.resolve()]
         assert options.output_path == Path(str(output_path))
         assert options.attach_pid == 4321
@@ -324,6 +325,17 @@ class TestMain:
         assert options.keep_empty_fields is True
         assert options.frida_types is True
         stub_runner.return_value.run.assert_called_once()
+
+    def test_names_each_hook_file_as_it_is_given(self, monkeypatch, tmp_path, stub_runner):
+        (tmp_path / "rules").mkdir()
+        (tmp_path / "rules" / "ecb.yaml").write_text("hookCollections: []\n")
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr("sys.argv", ["frooky", "-p", "1", "./rules/ecb.yaml", "rules/../rules/ecb.yaml"])
+
+        main()
+
+        options = stub_runner.call_args.args[0]
+        assert options.hook_file_names == {(tmp_path / "rules" / "ecb.yaml").resolve(): "rules/ecb.yaml"}
 
 
 # Nothing listens on this port, so connecting fails without a device or frida-server.
@@ -448,7 +460,7 @@ class TestOutputPathValidation:
     @pytest.fixture
     def hooks_file(self, tmp_path):
         hooks_file = tmp_path / "hooks.yaml"
-        hooks_file.write_text("category: TEST\nhooks: []\n")
+        hooks_file.write_text("hookCollections: []\n")
         return hooks_file
 
     def run_main(self, monkeypatch, *args):
@@ -497,7 +509,7 @@ class TestRemoteOptions:
     @pytest.fixture
     def hooks_file(self, tmp_path):
         hooks_file = tmp_path / "hooks.yaml"
-        hooks_file.write_text("category: TEST\nhooks: []\n")
+        hooks_file.write_text("hookCollections: []\n")
         return hooks_file
 
     @pytest.mark.parametrize("option", ["--token", "--certificate"])

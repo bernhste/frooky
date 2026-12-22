@@ -455,7 +455,7 @@ describe("EventSender", () => {
     });
 
     class SampleHookEvent extends HookEvent {
-      readonly type = "hook-java";
+      readonly kind = "java";
 
       protected targetFields(): Record<string, unknown> {
         return { javaClass: "com.example.Foo", method: "bar" };
@@ -486,7 +486,7 @@ describe("EventSender", () => {
           .split("\n")
           .map((line) => JSON.parse(line).value),
       ).toEqual(["first", "last"]);
-      expect(errorSpy).toHaveBeenCalledWith("Dropping an event that can't be serialized (hook-java com.example.Foo.bar): Error: expected a pointer");
+      expect(errorSpy).toHaveBeenCalledWith("Dropping an event that can't be serialized (call com.example.Foo.bar): Error: expected a pointer");
       errorSpy.mockRestore();
     });
 

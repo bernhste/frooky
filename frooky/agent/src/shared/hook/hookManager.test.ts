@@ -63,8 +63,12 @@ class TestHookManager extends HookManager<unknown, Hook, TestValue> {
     return [];
   }
 
-  public registerHooks(): number {
+  protected installHooks(): number {
     return 0;
+  }
+
+  protected targetOf(): Record<string, unknown> {
+    return {};
   }
 
   public unregisterHooks(): void {}

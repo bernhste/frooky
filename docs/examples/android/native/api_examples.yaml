@@ -135,7 +135,11 @@ hookCollections:
       - symbol: _ZN7android6Parcel13writeString16EPKDsm
         params:
           - ["Parcel *", parcel]
-          - ["const char16_t *", str, { slice: { length: len }, maxLength: 200, argFilter: { not: { matches: "^(android|com\\.android\\.internal)\\." } } }]
+          - [
+              "const char16_t *",
+              str,
+              { slice: { length: len }, maxLength: 200, argFilter: { not: { matches: "^(android|com\\.android\\.internal)\\." } } },
+            ]
           - [size_t, len]
 
   # `decoder: base64` shows what base64 text encodes: as text if it is printable, else as hex.
@@ -157,12 +161,12 @@ hookCollections:
     hooks:
       - symbol: read
         params:
-          - [int, fd, { decoder: fd, argFilter: { matches: '^/data/(user|data)/' } }]
+          - [int, fd, { decoder: fd, argFilter: { matches: "^/data/(user|data)/" } }]
           - ["void *", buf, { direction: out, slice: { length: $ret }, decoder: string, maxLength: 100 }]
           - [size_t, count]
       - symbol: write
         params:
-          - [int, fd, { decoder: fd, argFilter: { matches: '^/data/(user|data)/' } }]
+          - [int, fd, { decoder: fd, argFilter: { matches: "^/data/(user|data)/" } }]
           - ["const void *", buf, { slice: { length: count }, decoder: string, maxLength: 200 }]
           - [size_t, count]
 

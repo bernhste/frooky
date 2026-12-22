@@ -63,11 +63,12 @@ npm run build:jsonSchema   # -> docs/schema/frooky-config.schema.json & frooky/f
 
 ## 5. Verify
 
-After step 2 and the build, run `scripts/check.py` and the agent tests at the same time (see "Run in Parallel, Don't Block" in `AGENTS.md`).
+After step 2 and the build, run `scripts/format_and_lint.py`, the host unit tests and the agent tests at the same time (see "Run in Parallel, Don't Block" in `AGENTS.md`).
 
 ```bash
 cd frooky/agent && npm run build:dev:android              # still compiles
-uv run scripts/check.py                                   # after the build: schemas up to date, types, formatting, and the unit tests, which validate all docs/examples/*.yaml
+uv run scripts/format_and_lint.py                           # after the build: schemas up to date, types, formatting
+uv run pytest tests/host/unit                             # the host unit tests, which validate all docs/examples/*.yaml
 ```
 
 If a device is available, run the agent tests (see the `device-testing` skill). Test the new field with agent tests next to the input parser, hook kind or decoder that reads it. Add an integration test in `tests/host/integration/android/` only if the field needs the host, the agent and a real app together, e.g. timing while the app starts (see the Testing Guide in `AGENTS.md`).

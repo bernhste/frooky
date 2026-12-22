@@ -155,6 +155,7 @@ def _resolve_paths(parser: argparse.ArgumentParser, paths: list[str], not_found_
 def _build_runner_options(args: argparse.Namespace, hook_paths: list[Path], script_paths: list[Path]) -> RunnerOptions:
     return RunnerOptions(
         hook_paths=hook_paths,
+        hook_file_names={Path(given).resolve(): str(Path(given)) for given in reversed(args.hooks)},
         output_path=Path(args.output),
         device_id=args.device,
         use_usb=args.usb,

@@ -3,6 +3,7 @@ import type { AgentContext } from "../../shared/hook/agentContext";
 import type { Decoder } from "../../shared/decoders/baseDecoder";
 import type { DecodedArgs, DecodedValue } from "../../shared/decoders/decodedValue";
 import { countFilteredCall } from "../../shared/hook/hook";
+import { closeCallGroup, openCallGroup } from "../../shared/event/callGroup";
 import { enterHookCode, leaveHookCode } from "../../shared/hook/hookCodeGuard";
 import type { LaterHooks, ParamDecoder, Resolution } from "../../shared/hook/hookManager";
 import { HookManager } from "../../shared/hook/hookManager";
@@ -168,7 +169,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     }
   }
 
-  registerHooks(hooks: JavaHook[], source?: string): number {
+  protected installHooks(hooks: JavaHook[], source?: string): number {
     let countSuccessfulHooks = 0;
 
     for (const hook of hooks) {
@@ -203,6 +204,10 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
 
   describeInstalledHook(hook: JavaHook): string | undefined {
     return this.installedHook(hook)?.target;
+  }
+
+  protected targetOf(hook: JavaHook, fridaTypes: boolean): Record<string, unknown> {
+    return JavaHookEvent.targetOf(hook, fridaTypes);
   }
 
   otherHooksOnSameFunction(hook: JavaHook): JavaHook[] {
@@ -335,9 +340,11 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     } catch (e) {
       const throwTid = calls.length > 0 ? enterHookCode() : undefined;
       if (throwTid !== undefined) {
+        const grouped = calls.length > 1 && openCallGroup(throwTid);
         try {
           for (const call of calls) this.leaveHook(call, instance, args, undefined, overload, errorMessage(e));
         } finally {
+          if (grouped) closeCallGroup(throwTid);
           leaveHookCode(throwTid);
         }
       }
@@ -348,6 +355,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     const leaveTid = enterHookCode();
     if (leaveTid === undefined) return returnValue;
     let setReturnValue: { value: any } | undefined;
+    const grouped = calls.length > 1 && openCallGroup(leaveTid);
     try {
       this.runObservers(overload, instance, args, returnValue);
       for (const call of calls) {
@@ -355,6 +363,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
         setReturnValue = this.leaveHook(call, instance, args, returnValue, overload) ?? setReturnValue;
       }
     } finally {
+      if (grouped) closeCallGroup(leaveTid);
       leaveHookCode(leaveTid);
     }
     return setReturnValue ? setReturnValue.value : returnValue;

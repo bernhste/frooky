@@ -198,6 +198,8 @@ describe("NativeHookManager", () => {
           "id",
           "timestamp",
           "type",
+          "kind",
+          "hookFiles",
           "module",
           "symbol",
           "offset",

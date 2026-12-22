@@ -313,7 +313,7 @@ def _local_time(timestamp: object) -> object:
 
 
 def _format_hook(out: _Box, hook: dict, kind: EventKind) -> None:
-    is_swift = hook.get("type") == "hook-swift"
+    is_swift = hook.get("kind") == "swift"
     args_in = hook.get("argsIn") or []
     args_out = hook.get("argsOut") or []
     return_val = hook.get("returnValue")

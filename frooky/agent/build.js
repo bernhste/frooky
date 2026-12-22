@@ -185,7 +185,11 @@ function generateHooksFile(config) {
   const frookyConfigs = config.hooksFilePaths.map((file) => loadHookFile(file, config.validateHookFile));
 
   const targetFile = path.join(config.buildDir, `index.${config.target}.ts`);
-  const replacement = `const frookyConfigs: InputFrookyConfig[] = ${JSON.stringify(frookyConfigs)} as InputFrookyConfig[];`;
+  // The paths as given name the hook files in the events, as in a run of frooky.
+  const replacement = [
+    `const frookyConfigs: InputFrookyConfig[] = ${JSON.stringify(frookyConfigs)} as InputFrookyConfig[];`,
+    `const frookyConfigIds: string[] = ${JSON.stringify(config.hooksFilePaths.map((file) => path.normalize(file)))};`,
+  ].join("\n");
   const blockRegex = /(\/\/%%% REPLACE START\r?\n)[\s\S]*?(\/\/%%% REPLACE STOP)/;
 
   const content = fs.readFileSync(targetFile, "utf8");

@@ -97,9 +97,10 @@ export class EventSender {
     return this.totalDropped;
   }
 
-  public push(event: BaseEvent): void {
+  // `always` is for the records about hooks, which are few and which the calls that follow refer to.
+  public push(event: BaseEvent, always = false): void {
     const queued = this.queue.length - this.head;
-    if (queued >= this.maxQueueSize) {
+    if (queued >= this.maxQueueSize && !always) {
       this.totalDropped++;
       this.unreportedDropped++;
     } else {

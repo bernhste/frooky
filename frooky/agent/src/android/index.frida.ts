@@ -4,6 +4,7 @@ import { androidPlatform } from "./platform";
 
 //%%% REPLACE START
 const frookyConfigs: InputFrookyConfig[] = [{}] as InputFrookyConfig[];
+const frookyConfigIds: string[] = [];
 //%%% REPLACE STOP
 
-createStandalone(androidPlatform, frookyConfigs);
+createStandalone(androidPlatform, frookyConfigs, frookyConfigIds);

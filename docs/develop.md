@@ -155,7 +155,7 @@ All in `scripts/`, run with `uv run scripts/<name>`. `--help` shows all options.
 
 | Script                         | What it does                                                                                                              | Example                                              |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| `check.py`                     | Runs the static checks and the host unit tests at the same time, with one line per check. `-l` lists them                 | `prettier docs`                                      |
+| `format_and_lint.py`           | Runs the static checks (lint, formatting, types, docs) at the same time, with one line per check. `-l` lists them         | `prettier docs`                                      |
 | `target_apps.py`               | Builds the target apps into `tests/target-apps/<platform>/dist/`, cached. Also runs on macOS without `.venv`              | `build -p ios --sdk device --gum-graft`              |
 | `devices.py`                   | Lists devices, prepares Android devices, installs, deletes and restarts target apps, runs agent and integration tests     | `test-integration -d emulator-5554 -k early_hooking` |
 | `prepare_android_devices.py`   | Root, SELinux permissive, and the matching `frida-server`, checked against GitHub's SHA-256. `devices.py prepare` runs it | `-s emulator-5554`                                   |
@@ -226,7 +226,7 @@ uv run scripts/generate_benchmark_tables.py --measure results
 | `build-target-apps-*.yml`                 | The target apps, cached until their sources or the upstream base app change                                  |
 
 - **The device workflows run only when a file their tests use changes,** as listed in their `paths:`. Add a file there when a test starts to depend on it.
-- **The static checks** run locally too, together with the host unit tests: `uv run scripts/check.py`. A failed check prints its output and the command it ran.
+- **The static checks** run locally too: `uv run scripts/format_and_lint.py`. A failed check prints its output and the command it ran.
 - **More configurations** by hand (**Actions → Run workflow**): the host tests on Linux, macOS and Windows with Python 3.12 and 3.14, or Android API levels such as `29, 36`.
 - **The iOS jobs pin** macOS 26, Xcode 26.6 and the iOS 26.5 Simulator. Change them together.
 - **Security:** no secrets, read-only tokens, actions pinned to exact versions (Dependabot updates them). Pass values to `run:` scripts through `env:`, not as `${{ }}`.

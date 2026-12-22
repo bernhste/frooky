@@ -15,6 +15,7 @@ function javaEntry(state: LoadedHookEntry["state"], overrides: Partial<LoadedHoo
     hooksMethods: true,
     state,
     target: "com.example.Foo.bar",
+    declaredTarget: { javaClass: "com.example.Foo", method: "bar" },
     lookup: "java:com.example.Foo",
     waitsFor: "Java class 'com.example.Foo'",
     ...overrides,
@@ -27,6 +28,7 @@ function nativeEntry(state: LoadedHookEntry["state"], overrides: Partial<LoadedH
     hooksMethods: false,
     state,
     target: "libfoo.so!open",
+    declaredTarget: { module: "libfoo.so", symbol: "open" },
     lookup: "native:libfoo.so",
     waitsFor: "Module 'libfoo.so'",
     ...overrides,
@@ -71,6 +73,73 @@ describe("HookRegistry", () => {
     registry.set("b.yaml", entries(javaEntry("installed", { hookedCount: 1 }), javaEntry("resolving", { lookup: "java:com.example.Bar" })));
 
     expect(registry.progress()).toEqual({ hooked: 3, resolving: 2, waiting: 1, notFound: 1 });
+  });
+
+  it("summarizes each installed hook with its calls, and each declaration without a hook with its state", () => {
+    const registry = new HookRegistry();
+    const [first, second, untagged] = [fakeHook(), fakeHook(), fakeHook()];
+    first.hookFile = "rule-a";
+    second.hookFile = "rule-a";
+    countRecordedCall(first, 1);
+    countRecordedCall(first, 1);
+    second.filteredCalls = 3;
+    registry.set(
+      "rules/a.yaml",
+      entries(
+        javaEntry("installed", { hooks: [first, second] }),
+        nativeEntry("waiting"),
+        javaEntry("resolving"),
+        javaEntry("notFound", { declaredTarget: { javaClass: "com.example.Foo", method: "gone" } }),
+        javaEntry("removed", { hooks: [fakeHook()] }),
+      ),
+    );
+    registry.setHookFile("rules/a.yaml", "rule-a");
+    registry.set("rules/b.yaml", entries(nativeEntry("installed", { hooks: [untagged, fakeHook()] })));
+    registry.setHookFile("rules/b.yaml", "rules/b.yaml");
+    const targets = new Map<Hook, Record<string, unknown>>([
+      [first, { javaClass: "com.example.Foo", method: "bar", params: [] }],
+      [second, { javaClass: "com.example.Foo", method: "bar", params: ["int"] }],
+      [untagged, { module: "libfoo.so", symbol: "open" }],
+    ]);
+
+    expect(registry.summary((_kind, hook) => targets.get(hook))).toEqual([
+      {
+        hookFile: "rule-a",
+        kind: "java",
+        target: { javaClass: "com.example.Foo", method: "bar", params: [] },
+        state: "hooked",
+        recorded: 2,
+        filtered: 0,
+      },
+      {
+        hookFile: "rule-a",
+        kind: "java",
+        target: { javaClass: "com.example.Foo", method: "bar", params: ["int"] },
+        state: "hooked",
+        recorded: 0,
+        filtered: 3,
+      },
+      {
+        hookFile: "rule-a",
+        kind: "native",
+        target: { module: "libfoo.so", symbol: "open" },
+        state: "waiting",
+        recorded: 0,
+        filtered: 0,
+        waitsFor: "Module 'libfoo.so'",
+      },
+      {
+        hookFile: "rule-a",
+        kind: "java",
+        target: { javaClass: "com.example.Foo", method: "bar" },
+        state: "waiting",
+        recorded: 0,
+        filtered: 0,
+        waitsFor: "Java class 'com.example.Foo'",
+      },
+      { hookFile: "rule-a", kind: "java", target: { javaClass: "com.example.Foo", method: "gone" }, state: "notFound", recorded: 0, filtered: 0 },
+      { hookFile: "rules/b.yaml", kind: "native", target: { module: "libfoo.so", symbol: "open" }, state: "hooked", recorded: 0, filtered: 0 },
+    ]);
   });
 
   it("reports the statistics of every declaration that isn't removed", () => {

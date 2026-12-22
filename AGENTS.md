@@ -23,8 +23,8 @@ Target platforms to support (keep cross-platform compatibility in mind so fixes 
 ```bash
 uv run scripts/compile_agent.py --dev   # build agents -> frooky/agent/dist/agent-android.js and agent-ios.js (runs npm ci)
 uv sync                                 # sync dependencies and install host in editable mode (.venv)
-uv run scripts/check.py                 # all static checks and the host unit tests at the same time, one line per check (-l lists them; `check.py ruff unit` runs only these)
-uv run pytest tests/host/unit -k <pattern>   # some host unit tests, no device needed
+uv run scripts/format_and_lint.py       # formatting, lint and types of Python, TypeScript and the docs at the same time, one line per check (-l lists them; `format_and_lint.py ruff pyright` runs only these)
+uv run pytest tests/host/unit           # the host unit tests, no device needed (-k <pattern> for some)
 uv run pytest tests/agent/unit          # agent tests through pytest, same tests as `npm run test:android` (docs/develop.md)
 uv run ruff check --fix . && uv run ruff format .   # fix Python lint and formatting (config in pyproject.toml)
 uv run scripts/target_apps.py build -p android   # build Android target apps (cached; --gadget for Gadget, -c clean)
@@ -49,13 +49,13 @@ npm run format                          # fix the formatting of all TS/JS/JSON/M
 python3 ../../.agents/skills/write-docs/check_docs.py --fix   # write the tables of contents of the Markdown files
 ```
 
-`scripts/check.py` runs `ruff check`, `ruff format --check`, `pyright`, the host unit tests, `npm run typecheck`, `lint`, `format:check` and `lint:md`, and checks the links and tables of contents of the docs, that the generated schemas are up to date, that no file has an em dash, and that JSDoc comments are only in the hook-file input types. A failed check prints its output and its command.
+`scripts/format_and_lint.py` runs no tests. It runs `ruff check`, `ruff format --check`, `pyright`, `npm run typecheck`, `lint`, `format:check` and `lint:md`, and checks the links and tables of contents of the docs, that the generated schemas are up to date, that no file has an em dash, and that JSDoc comments are only in the hook-file input types. A failed check prints its output and its command.
 
 Commands of rare tasks are in their skill: benchmarks and stress runs in `benchmarks`, the Swift ABI probe in `update-swift-abi`. The generators of the SDK tables are under [Rules](#rules), and the standalone agent for the plain `frida` CLI (`npm run build:watch:android`) is in [frooky/agent/README.md](frooky/agent/README.md).
 
 Adding dependencies: Python: `uv add <pkg>` or `uv add --dev <pkg>` (managed in `pyproject.toml` and `uv.lock`). Node: `cd frooky/agent && npm install --save-dev <pkg>`; use no `--save-dev` for runtime dependencies that get bundled into the agent.
 
-CI (`.github/workflows/`, overview in docs/develop.md, "CI") runs on every push and on pull requests from forks. `verify-host.yml` builds the wheel, runs the host unit tests and the checks of `scripts/check.py`, and builds the standalone agent with all `docs/examples/`. The emulator and simulator workflows (`test-android.yml`, `test-agent-ios.yml`, `test-host-ios.yml`) run the agent and integration tests, but only when a file their tests use changes: add a file to the `paths:` of a workflow when a test starts to depend on it.
+CI (`.github/workflows/`, overview in docs/develop.md, "CI") runs on every push and on pull requests from forks. `verify-host.yml` builds the wheel, runs the host unit tests and the checks of `scripts/format_and_lint.py`, and builds the standalone agent with all `docs/examples/`. The emulator and simulator workflows (`test-android.yml`, `test-agent-ios.yml`, `test-host-ios.yml`) run the agent and integration tests, but only when a file their tests use changes: add a file to the `paths:` of a workflow when a test starts to depend on it.
 
 Tests that need a device (`npm run test:android`, `pytest tests/host/integration/android`) are covered by the `device-testing` skill: the environment, how a device is selected, and what to do when frooky can't connect. Remote devices have a name for `-d` in the gitignored `frooky-devices.yaml`, and their addresses never go into a committed file. Check `uv run scripts/devices.py list` before assuming a device is available. If none is, say so instead of skipping tests silently.
 
@@ -63,7 +63,7 @@ Tests that need a device (`npm run test:android`, `pytest tests/host/integration
 
 - **Run the affected agent tests while you change the agent** (`frooky/agent/`), on one device: `npm run frida-test:android -- -U <paths>` with the test files or folders next to the changed code, `-g <regex>` for single tests. They take seconds, so don't run the whole suite after every edit.
 - **Run the full agent suite once when the change is finished, on all devices**: `uv run scripts/devices.py test-agent -a` (`npm run test:android -- -U` for one device). Phones are ARM64, and hooking, stack traces and native code differ between platforms, Android versions and architectures, so the local x86_64 emulator alone isn't enough. Name each device that wasn't reachable. Run the suite earlier for a change to code that most tests use (`HookManager`, `FrookyAgent`, `src/shared/utils.ts`). Changes to docs or host code only don't need it.
-- **Run `uv run scripts/check.py` after a change to Python code** (`frooky/`, `scripts/`, `tests/host/unit/`), and before you call any change finished. It needs no device.
+- **Run `uv run scripts/format_and_lint.py` and `uv run pytest tests/host/unit` after a change to Python code** (`frooky/`, `scripts/`, `tests/host/unit/`), and before you call any change finished. Neither needs a device.
 - **Integration tests only cover what needs the host, the agent and a real app together**: the CLI and Frida options (attach, spawn, runtimes, `-l` scripts), `--watch`, the events of one run end to end, timing while the app starts or loads libraries, and one-way hook-resolution checks over `docs/examples/`. Keep behavioral tests self-contained with inline YAML rather than coupling them to `docs/examples/`. Test a single hook-file feature, decoder, setting, or OS/SDK API lookup with an agent test next to the code instead; it runs on a device too, in a fraction of the time.
 - **Only run affected integration tests when agent or host changes**: they use Appium and the target apps, so run the tests the change affects (`uv run scripts/devices.py test-integration -k <pattern>`), not the entire suite. The `device-testing` skill has the options for devices and Appium.
 
@@ -71,10 +71,10 @@ Tests that need a device (`npm run test:android`, `pytest tests/host/integration
 
 Run commands that don't depend on each other at the same time, and run anything slow (device tests, benchmarks, target app builds) in the background while you go on with work it doesn't depend on. Only wait for a result that the next step needs. Parallel means the same tests, not fewer: check the exit code of each command.
 
-- **Together:** `scripts/check.py` already runs its checks at the same time and reports each one. Start it next to an agent test run on a device.
+- **Together:** `scripts/format_and_lint.py` already runs its checks at the same time and reports each one. Start it and the host unit tests next to an agent test run on a device.
 - **All devices at once:** `scripts/devices.py test-agent -a` and `test-integration -a` already run in parallel where it's safe. Use them instead of one call per device.
 - **One after the other:**
-  - Android and iOS agent builds, standalone ones too: they share `frooky/agent/src/build/`, and in parallel `agent-ios.js` can silently contain the Android agent. Don't run `scripts/check.py` or `npm run typecheck` during a build either.
+  - Android and iOS agent builds, standalone ones too: they share `frooky/agent/src/build/`, and in parallel `agent-ios.js` can silently contain the Android agent. Don't run `scripts/format_and_lint.py` or `npm run typecheck` during a build either.
   - `npm ci` and `scripts/compile_agent.py` (which runs it) before anything that uses `node_modules`, and generators or `npm run format` before the checks of their output.
   - Test runs on the same device: each restarts the target app and kills the other's. Integration tests on several Android devices of one adb server too, so leave out `-j`.
   - Benchmarks and stress runs: nothing else on that machine or device, or the numbers are wrong (`benchmarks` skill).

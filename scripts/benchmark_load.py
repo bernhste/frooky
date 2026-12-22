@@ -217,7 +217,9 @@ def event_line(text: str) -> str:
     event = {
         "id": "00000000-0000-4000-8000-000000000000",
         "timestamp": "2026-01-01T00:00:00.000Z",
-        "type": "hook-native",
+        "type": "call",
+        "kind": "native",
+        "hookFiles": ["hooks.yaml"],
         "module": "libc.so",
         "symbol": "open",
         "address": "0x7000000000",

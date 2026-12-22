@@ -78,6 +78,7 @@ describe("diffConfig()", () => {
       hooksMethods: false,
       state: "resolving",
       target: "libc.so!open",
+      declaredTarget: { module: "libc.so", symbol: "open" },
       lookup: "native:libc.so",
       waitsFor: "Module 'libc.so'",
     });

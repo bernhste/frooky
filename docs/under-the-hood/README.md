@@ -308,7 +308,7 @@ Each hook manager groups the declarations by their class, type or module and loo
 
 ### Several Hooks on One Method or Function
 
-Two hook files, or two declarations of one, can hook the same method or function. Each hook records its own event per call, with its own settings and filters (see [Multiple Hooks on the Same Method or Function](../hook-files.md#multiple-hooks-on-the-same-method-or-function)). frooky installs the method or function once and runs all its hooks from there:
+Two hook files, or two declarations of one, can hook the same method or function. Each hook records the call with its own settings and filters (see [Multiple Hooks on the Same Method or Function](../hook-files.md#multiple-hooks-on-the-same-method-or-function)). frooky installs the method or function once and runs all its hooks from there:
 
 | Hook kind   | One per method or function                                                         | Source                                                                                                                                             |
 | ----------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -320,6 +320,10 @@ Two hook files, or two declarations of one, can hook the same method or function
 One listener per function is what makes several hooks on it work at all: Frida's Interceptor keeps per-call data for only two listeners with both `onEnter` and `onLeave` on one function, and with a third, it calls none of their `onLeave`. A script loaded with `-l` adds listeners of its own, so two of them with both callbacks on a function frooky hooks reach the limit again. frida-java-bridge allows only one replacement per Java method, so there one dispatcher per overload is the only way.
 
 The list of hooks of a method or function is replaced, never changed (copy on write): a call that is running keeps running the hooks it started with. `FunctionListeners` attaches a listener without `onLeave` while no hook needs one (e.g. a `void` method without `out` parameters), and replaces it with one that has `onLeave` when such a hook is added.
+
+The code that runs the hooks of a function with more than one hook opens a call group for its thread (`openCallGroup()`). `addEventToLog()` collects the events of that thread in it, and when the last hook has run, `mergeSameRecords()` keeps one event for those with the same content, i.e. everything but `id`, `timestamp` and `hookFiles`, and adds the hook files of the others to it. Each hook still decodes the values itself, so a call that five hook files record in the same way costs five times the decoding and gives one event. A hooked function that hook code of the group calls doesn't open a second group.
+
+**Sources:** [`callGroup.ts`](../../frooky/agent/src/shared/event/callGroup.ts), [`hookEvent.ts`](../../frooky/agent/src/shared/event/hookEvent.ts) (`mergeKey()`, `addHookFilesOf()`)
 
 ### Keeping Hooks Current
 
@@ -478,7 +482,7 @@ A recorded call goes through the same steps for every hook kind. Only the hooks 
 2. **On enter:** the `callerFilter`, the `in` and `inout` arguments, decoded and checked against their `argFilter`, and the stack trace if the hook needs one, after checking for an [unsafe context](#stack-traces). The order differs a little by kind, see each page's "Capture" section.
 3. **The original runs:** a native function, an Objective-C method or a Swift method returns to the Interceptor; a Java dispatcher or a swizzled Objective-C implementation calls the original method once for all hooks.
 4. **On leave:** the return value is decoded first, as an `out` argument with `slice: { length: $ret }` needs it, then the `out` and `inout` arguments, the `out` ones checked against their `argFilter`. A hook that has neither a return value nor `out` or `inout` arguments to decode records its event on enter and has no leave step.
-5. **Event:** `addEventToLog()` creates the event (`NativeHookEvent`, `JavaHookEvent`, `ObjcHookEvent` or `SwiftHookEvent`) with the decoded values, the stack trace and the time, pushes it to the event cache, and counts it and its decoding time on the hook for the [hook statistics](../cli.md#hook-statistics).
+5. **Event:** `addEventToLog()` creates the event (`NativeHookEvent`, `JavaHookEvent`, `ObjcHookEvent` or `SwiftHookEvent`) with the decoded values, the stack trace and the time, pushes it to the event cache, or to the [call group](#several-hooks-on-one-method-or-function) of a function with several hooks, and counts it and its decoding time on the hook for the [hook statistics](../cli.md#hook-statistics).
 
 A failing decoder drops the call with an error log, but never the app's call: the original function or method still runs and returns its value. An exception the Java method throws, or the error a Swift method throws, is recorded in the event's `exception` field.
 
@@ -517,9 +521,15 @@ All threads share one JavaScript lock, so sending and recording take turns. Thre
 
 Progress reports (at most every 250 ms) and crash reports are separate messages. On the host, the message handler writes every batch to `output.ndjson` as it arrives, then updates the status bar and, with `-e`/`--print-events`, queues the events for a thread of their own that prints them, so a slow terminal never holds up Frida's thread. That thread prints up to 50 events with one write, as a thread that writes to the terminal all the time keeps Python's interpreter lock from the one that writes the file (see [Printing Events to the Terminal](../output.md#printing-events-to-the-terminal)). See [Output Format](../output.md) for the events themselves.
 
+The [session records](../output.md#session-records) take the same way as the events, so they are in the output in the order in which things happened:
+
+- **`hook`:** `FrookyAgent` pushes a `HookStateEvent` when it installs a hook, finds none, starts to wait for a class or module, or removes a hook of a changed hook file. Hooks that the normalization of a hook file skips report themselves (`reportSkippedHook()`). The queue never drops these records.
+- **`session-start` and `session-end`:** the host writes them itself, the first before it loads the agent and the last after the detach. For the hooks of `session-end`, it asks the agent (`hookSummary()`) before the agent removes its hooks. A session that the app ended has no agent to ask.
+
 **Sources:**
 
 - [`eventSender.ts`](../../frooky/agent/src/shared/event/eventSender.ts) (event batches)
+- [`hookStateEvent.ts`](../../frooky/agent/src/shared/event/hookStateEvent.ts), [`skippedHooks.ts`](../../frooky/agent/src/shared/hook/skippedHooks.ts), [`session_records.py`](../../frooky/runner/session_records.py) (session records)
 - [`defaultValues.ts`](../../frooky/agent/src/shared/defaultValues.ts) (`SEND_BATCH_SIZE`, `SEND_INTERVAL_MS`, `MAX_EVENT_QUEUE_SIZE`, `FLUSH_BUDGET_MS`, `PAUSE_MS`, `BREAK_INTERVAL_MS`, `BUSY_EVENTS_PER_MS`, `PROGRESS_INTERVAL_MS`)
 - [`entryPoint.ts`](../../frooky/agent/src/shared/entryPoint.ts) (progress and crash messages)
 - [`messages.py`](../../frooky/runner/messages.py) (agent messages, `output.ndjson`)

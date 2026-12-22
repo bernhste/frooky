@@ -30,6 +30,8 @@ from .messages import create_log_handler, create_message_handler
 from .options import RunnerOptions
 from .output import OutputWriter
 from .session_end import USER_INTERRUPT, SessionEnd
+from .session_records import check_unique_hook_file_ids, describe_device, session_end, session_start
+from .session_records import describe_target as describe_target_record
 from .watcher import HookFileWatcher, describe_reload_error
 
 # How long unloading the scripts and detaching may take. Both need the agent, which never responds again when the app
@@ -69,6 +71,10 @@ class FrookyRunner:
         )
         # Set once the output file is truncated so a run that fails earlier reports no output.
         self._output_opened = False
+        self._session_start_written = False
+        # By resolved path: the name and the content each hook file was loaded with.
+        self._hook_files: dict[Path, tuple[str, dict]] = {}
+        self._hook_summary: object = None
         self.feed = Feed()
         self._hook_status = HookStatus()
         self._stop_event = threading.Event()
@@ -195,9 +201,19 @@ class FrookyRunner:
             message = "  Swift support is a preview, as is frida-swift-bridge 4 it builds on: expect missing or wrong events.\n"
             self.feed.print(Text(message, style=f"bold {LEVEL_STYLES['warn']}"))
 
-    def _update_frooky_config(self, path: Path, *args) -> None:
+    def _hook_file_name(self, path: Path) -> str:
+        return self.options.hook_file_names.get(path, str(path))
+
+    def _update_frooky_config(self, path: Path, hook_config: dict, retry_not_found: bool = False) -> None:
+        name = self._hook_file_name(path)
         try:
-            self._call_agent("update_frooky_config", str(path), *args)
+            check_unique_hook_file_ids({**self._hook_files, path: (name, hook_config)})
+        except ValueError as e:
+            self.feed.log("warn", f"Not reloaded {path.name}, keeping the previous version: {e}")
+            return
+        self._hook_files[path] = (name, hook_config)
+        try:
+            self._call_agent("update_frooky_config", name, hook_config, *([True] if retry_not_found else []))
         except Exception as e:
             # Log instead of raising; if the session was lost, the detached handler reports why.
             self.feed.log("error", f"Failed to update the hooks of {path.name}: {e}")
@@ -220,11 +236,15 @@ class FrookyRunner:
                 except Exception as e:
                     self._on_reload_error(path, e)
         for path, hook_config in reloaded:
-            self._update_frooky_config(path, hook_config, True)
+            self._update_frooky_config(path, hook_config, retry_not_found=True)
 
     def _detach(self) -> bool:
         def detach() -> None:
             if self.script:
+                # Read before the hooks are removed, and only from an agent that is still there.
+                if self._end.detachment is None:
+                    with suppress(Exception):
+                        self._hook_summary = self._call_agent("hook_summary")
                 # Unhook what script.unload() cannot remove safely; see FrookyAgent.prepareDetach().
                 with suppress(Exception):
                     self._call_agent("prepare_detach")
@@ -295,8 +315,31 @@ class FrookyRunner:
         log_level = self.options.agent_log_level
         self._call_agent("init_frooky_agent", log_level, self.options.keep_empty_fields, log_level != "warn", self.options.frida_types)
 
+    def _write_session_start(self, device: frida.Device | None = None) -> None:
+        self._session_start_written = True
+        self.output.append(
+            session_start(
+                self.options,
+                self._hook_files,
+                device and describe_device(device, self.platform),
+                device and describe_target_record(device, self.options, self._end.pid, self.spawned_pid is not None),
+                self.device_frida_version,
+            )
+        )
+
+    def _write_session_end(self, detached: bool) -> None:
+        if not self._output_opened:
+            return
+        if not self._session_start_written:
+            self._write_session_start()
+        duration = None if self._end.attached_at is None else time.monotonic() - self._end.attached_at
+        # A detach thread that is still running can set the summary at any time.
+        hook_summary = self._hook_summary if detached else None
+        self.output.append(session_end(self._end.reason, self._end.message, duration, hook_summary))
+
     def _start_session(self, hook_configs: list[dict]) -> None:
         device, session, platform = self._connect()
+        self._write_session_start(device)
         self._key_listener.start()
         self._print_header(device)
         self._print_swift_preview_notice(hook_configs)
@@ -308,8 +351,8 @@ class FrookyRunner:
             )
         self._load_agent(session, platform)
 
-        # Use file paths as config IDs so the agent can replace them on reload.
-        config_ids = [str(path) for path in self.options.hook_paths]
+        # The agent replaces a hook file by its name on reload, and names the hook files of an event by it.
+        config_ids = [self._hook_file_name(path) for path in self.options.hook_paths]
         self._call_agent("load_frooky_configs", hook_configs, config_ids)
 
         # Apps launched in the iOS Simulator are already running (spawned_pid is None).
@@ -334,12 +377,14 @@ class FrookyRunner:
 
     def _finish(self) -> None:
         self._key_listener.stop()
-        if not self._detach():
+        detached = self._detach()
+        if not detached:
             self.feed.log(
                 "warn",
                 f"The agent didn't respond within {DETACH_TIMEOUT_SECONDS:g} s, e.g. because the app hangs inside a hook. Stopped without detaching; restart the app if it stays frozen.",
             )
         self._kill_unresumed_spawn()
+        self._write_session_end(detached)
         self.output.close()
         self._report_detachment()
         self._stop_live_terminal()
@@ -351,6 +396,8 @@ class FrookyRunner:
                 self.feed.start()
                 watcher = HookFileWatcher(self.options.hook_paths, self._on_reload_error) if self.options.watch else None
                 hook_configs = watcher.configs if watcher else load_hook_configs(self.options.hook_paths)
+                self._hook_files = {path: (self._hook_file_name(path), config) for path, config in zip(self.options.hook_paths, hook_configs, strict=True)}
+                check_unique_hook_file_ids(self._hook_files)
 
                 self.output.truncate()
                 self.output.open()

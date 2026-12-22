@@ -2,12 +2,15 @@ import { logger } from "../logger";
 import { stableStringify } from "../utils";
 import type { Hook, HookKind } from "./hook";
 import type { HookKindMeta } from "./hookKind";
+import { declaredTargetFields } from "./skippedHooks";
 
 export type LoadedHookEntry = {
   kind: HookKind;
   hooksMethods: boolean;
   state: "resolving" | "waiting" | "installed" | "notFound" | "removed";
   target: string;
+  // What the declaration names, as the output shows it while no hook is installed.
+  declaredTarget: Record<string, unknown>;
   lookup: string;
   waitsFor: string;
   hooks?: Hook[];
@@ -58,6 +61,7 @@ export function diffConfig(
         hooksMethods: hookKind.hooksMethods,
         state: "resolving",
         target: hookKind.describeTarget(declaration),
+        declaredTarget: declaredTargetFields(kind, declaration),
         lookup: `${kind}:${hookKind.lookupKey(declaration)}`,
         waitsFor: hookKind.describeLookup(declaration),
       };

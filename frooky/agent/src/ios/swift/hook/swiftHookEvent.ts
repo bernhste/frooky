@@ -25,8 +25,8 @@ export class SwiftHookEvent extends HookEvent {
     this.swiftType = swiftType;
   }
 
-  get type() {
-    return "hook-swift";
+  get kind() {
+    return "swift" as const;
   }
 
   get swiftKind(): SwiftTypeKind {
@@ -57,6 +57,10 @@ export class SwiftHookEvent extends HookEvent {
       methodType: this.methodType,
       ...(this.symbol && { symbol: this.symbol }),
     };
+  }
+
+  static targetOf(hook: SwiftHook): Record<string, unknown> {
+    return new SwiftHookEvent(hook, hook.swiftType, undefined).targetFields();
   }
 
   describeTarget(): string {

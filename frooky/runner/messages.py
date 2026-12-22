@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from .event_lines import is_call
 from .feed import Feed
 from .output import OutputWriter
 from .sdk_enums import name_enums_in_events
@@ -77,7 +78,7 @@ def create_message_handler(
 
             # Defer JSON parsing to the feed's printer thread instead of Frida's callback thread.
             if print_events():
-                feed.events(lines)
+                feed.events([line for line in lines if is_call(line)])
             return
 
         feed.log("warn", f"Unexpected agent message: {payload}")

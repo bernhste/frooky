@@ -87,7 +87,7 @@ class TestEvent:
     def test_box_fills_the_console_width(self):
         feed, buffer = make_feed(width=90)
 
-        feed.event({"type": "hook-native", "module": "libc.so", "symbol": "strcpy"})
+        feed.event({"type": "call", "kind": "native", "module": "libc.so", "symbol": "strcpy"})
 
         lines = buffer.getvalue().splitlines()
         assert lines[0].startswith("┌─ native ")
@@ -98,7 +98,7 @@ class TestEvent:
     def test_decoupled_event_printing_with_feed_start_stop(self):
         feed, buffer = make_feed(width=90)
         feed.start()
-        feed.event({"type": "hook-native", "module": "libc.so", "symbol": "strcpy"})
+        feed.event({"type": "call", "kind": "native", "module": "libc.so", "symbol": "strcpy"})
         feed.stop()
 
         lines = buffer.getvalue().splitlines()
@@ -107,7 +107,7 @@ class TestEvent:
     def test_prints_an_ndjson_line(self):
         feed, buffer = make_feed(width=90)
 
-        feed.event(json.dumps({"type": "hook-java", "methodType": "static", "javaClass": "C", "method": "m"}))
+        feed.event(json.dumps({"type": "call", "kind": "java", "methodType": "static", "javaClass": "C", "method": "m"}))
 
         assert buffer.getvalue().startswith("┌─ java (static) ")
 
@@ -242,7 +242,7 @@ class TestEventQueue:
 
 
 def event(symbol):
-    return {"type": "hook-native", "module": "libc.so", "symbol": symbol}
+    return {"type": "call", "kind": "native", "module": "libc.so", "symbol": symbol}
 
 
 def printed_symbols(out):

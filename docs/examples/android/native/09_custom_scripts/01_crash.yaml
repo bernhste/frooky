@@ -18,10 +18,10 @@ hookCollections:
     settings:
       maxStackFrames: 0
     hooks:
-      - offset: 0xbe0             # receive_cstring
+      - offset: 0xbe0 # receive_cstring
         params:
           - ["char *", string]
-      - offset: 0xbf0             # receive_utf8
+      - offset: 0xbf0 # receive_utf8
         params:
           - ["char *", string]
 

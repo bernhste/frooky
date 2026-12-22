@@ -14,13 +14,13 @@ Development scripts, run from the repository root with `uv run scripts/<name>.py
 | Android setup                    | `prepare_android_devices.py`                                          | -                                                                                                                                                                                                        |
 | Target apps                      | `target_apps.py`: runs the Makefiles in `tests/target-apps/`          | -                                                                                                                                                                                                        |
 | Agent build                      | `compile_agent.py`                                                    | -                                                                                                                                                                                                        |
-| Checks                           | `check.py`: add a check to `CHECKS`                                   | -                                                                                                                                                                                                        |
+| Checks                           | `format_and_lint.py`: add a check to `CHECKS`                         | -                                                                                                                                                                                                        |
 | SDK tables                       | `generate_android_sdk_tables.py`, `generate_ios_sdk_tables.py`        | `_native_functions.py`, `_c_enums.py`, and the lists in `native_functions/*.yaml`                                                                                                                        |
 | Benchmarks, performance pages    | `benchmark_*.py`, `stress_startup.py`, `generate_benchmark_tables.py` | `_benchmark.py`, `_performance_rows.py`, `_performance_sentences.py`, `_performance_charts.py`: see the `benchmarks` skill                                                                               |
 
 ## Rules
 
-- **Only the standard library** in `check.py`, `target_apps.py` and `_ios_host_discovery.py`: CI and the Mac host run them without `.venv`.
-- **Tests** are in `tests/host/unit/scripts/test_<name>.py`. `uv run scripts/check.py` runs them with ruff and pyright, which cover this folder.
+- **Only the standard library** in `format_and_lint.py`, `target_apps.py` and `_ios_host_discovery.py`: CI and the Mac host run them without `.venv`.
+- **Tests** are in `tests/host/unit/scripts/test_<name>.py`. `uv run pytest tests/host/unit/scripts` runs them, and ruff and pyright of `uv run scripts/format_and_lint.py` cover this folder.
 - **A new script** gets a first docstring line that says what it does, a row in the table of `docs/develop.md`, and a line under "Commands" in the root `AGENTS.md` if it is used often.
 - **Addresses of devices** stay in the gitignored `frooky-devices.yaml`, never in a script or a test.

@@ -49,7 +49,7 @@ frooky takes the same arguments as Frida to choose the device and the app, and a
 | `-o <path>`               | Output file. Default: `output.ndjson` (`output.json` with `--format json`), overwritten on every run |
 | `-e`, `--print-events`    | Also print the events to the terminal                                                                |
 | `--format <ndjson\|json>` | One event per line (default), or one readable JSON array                                             |
-| `-m`, `--minimal`         | Only the essential fields of each event                                                              |
+| `-m`, `--minimal`         | Only the events, with their essential fields                                                         |
 | `--keep-empty-fields`     | Keep empty fields. Not together with `--minimal`                                                     |
 | `--frida-types`           | Write Java types in the [syntax of Frida](./java-hook-declaration.md#frida-syntax)                   |
 
@@ -86,6 +86,8 @@ A status bar at the bottom of the terminal shows the hooks and the events:
   Output written to: output.ndjson
 ```
 
+The output file has the same information for tools: a [`hook`](./output.md#hook) record for each hook, and [`session-end`](./output.md#session-end) as its last line.
+
 Without a terminal, e.g. with the output piped to a file, there is no status bar. frooky then logs one line once the hooks are installed: `Hooks ready: 7 hooked, 1 waiting, 1 not found`.
 
 | Key  | Action                                                                                    |
@@ -115,7 +117,7 @@ frooky -U -f com.example.app -w hooks.yaml
 ```
 
 - **Unchanged hooks** stay installed, **removed hooks** are detached, and **new or changed hooks** are installed.
-- **If the file is invalid**, frooky shows the error and keeps the previous hooks.
+- **If the file is invalid** or takes the [`id`](./hook-files.md#metadata) of another hook file, frooky shows the error and keeps the previous hooks.
 - **Without `-w`**, press `r` to reload. This also retries hooks that weren't found, e.g. because of a misspelled name. Hooks that wait for their class or library keep waiting.
 
 ## Hook Statistics
@@ -147,7 +149,7 @@ not found          -       -         -          -  libc.so!nope                 
 | Target        | The hooked method or function, or the declaration that waits or wasn't found                                                           |
 
 - **`via <pattern>`**: the wildcard pattern that matched. Every matched method or function has its own row.
-- **`also hooked`**: another declaration hooks the same function or overload, e.g. `also hooked via SSL_*` or `also hooked: 2 of 3 overloads via com.example.*.b*`. Its calls are in the output more than once. `also hooked as libc.so!memmove` is the same function under another name.
+- **`also hooked`**: another declaration hooks the same function or overload, e.g. `also hooked via SSL_*` or `also hooked: 2 of 3 overloads via com.example.*.b*`. Its calls are in the output more than once, unless both record them in the [same way](./output.md#hookfiles). `also hooked as libc.so!memmove` is the same function under another name.
 
 ## Custom Scripts
 

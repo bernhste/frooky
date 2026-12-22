@@ -5,6 +5,7 @@ A hook file is a YAML file that declares which methods and functions frooky hook
 <!-- TOC -->
 
 - [File Structure](#file-structure)
+  - [Metadata](#metadata)
   - [YAML Rules](#yaml-rules)
 - [Parameters](#parameters)
   - [Java Parameters](#java-parameters)
@@ -23,6 +24,7 @@ A hook file is a YAML file that declares which methods and functions frooky hook
 ```yaml
 schemaVersion: 1                  # Optional. Version of the hook-file format, currently 1
 metadata:                         # Optional. Describes the file, changes nothing about the hooks
+  id: crypto-keystore-and-cipher
   name: Keystore and Cipher
   platform: Android               # Android or iOS
 settings:                         # Optional. Defaults for every hook in the file
@@ -38,7 +40,7 @@ hookCollections:                  # Required. What to hook
 | Key               | Description                                                                                                                                  |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `schemaVersion`   | Version of the hook-file format. Only `1` exists, which is the default.                                                                      |
-| `metadata`        | `name`, `description`, `platform`, `category`, `author`, `version` (a whole number) and any fields of your own.                              |
+| `metadata`        | Describes the file, e.g. with an `id`, `tags` and a `severity`, see [Metadata](#metadata).                                                   |
 | `settings`        | Defaults for all hooks, see [Settings Precedence](#settings-precedence).                                                                     |
 | `types`           | Your own names for C types, see [Own Type Names](./decoders-native.md#own-type-names).                                                       |
 | `hookCollections` | A list of hook collections. Each one names a class, type or module, and the `hooks` in it. It can have its own `settings` for all its hooks. |
@@ -66,7 +68,7 @@ hooks:
       javaStackTrace: true
 ```
 
-frooky checks a hook file against its [JSON schema](./schema/frooky-config.schema.json) before it connects to the device. An unknown key, e.g. a misspelled `callerFilters`, or an invalid value rejects the file with a message that names the field. Only `metadata` may contain fields of your own.
+frooky checks a hook file against its [JSON schema](./schema/frooky-config.schema.json) before it connects to the device. An unknown key, e.g. a misspelled `callerFilters`, or an invalid value rejects the file with a message that names the field. Fields of your own only go into [`metadata.custom`](#metadata).
 
 `--validate` only does this check, without a device and an app:
 
@@ -86,6 +88,42 @@ Editors can use the schema for autocompletion, e.g. VS Code with the [YAML exten
 ```yaml
 # yaml-language-server: $schema=https://raw.githubusercontent.com/frooky-org/frooky/main/docs/schema/frooky-config.schema.json
 ```
+
+### Metadata
+
+`metadata` describes a hook file for its readers and for tools. frooky passes it on to the [output](./output.md#session-start) and doesn't act on it, except for `id` and `platform`. Every field is optional:
+
+| Field         | Value                                         | Description                                                                                                   |
+| ------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `id`          | Text of letters, digits, `.`, `_` and `-`     | Names the hook file in the output, see below                                                                  |
+| `name`        | Text                                          | A title                                                                                                       |
+| `description` | Text                                          | What the hooks record                                                                                         |
+| `platform`    | `Android` or `iOS`                            | frooky warns if the device has another platform                                                               |
+| `tags`        | List of texts                                 | Free labels, e.g. `MASVS-CRYPTO-1` or `CWE-327`                                                               |
+| `version`     | Whole number                                  | The version of the hook file                                                                                  |
+| `author`      | Text                                          | Who wrote it                                                                                                  |
+| `severity`    | `info`, `low`, `medium`, `high` or `critical` | The author's rating of what the hooks record, for a tool that reads the events                                |
+| `references`  | List of texts                                 | Links or other sources about what the file records, e.g. a test case. `# Docs:` links the API of a collection |
+| `custom`      | A map with any content                        | Your own fields, e.g. `cwe: 327`. Any other key in `metadata` is rejected                                     |
+
+```yaml
+metadata:
+  id: crypto-ecb-mode
+  name: Block Cipher in ECB Mode
+  platform: Android
+  tags: [MASVS-CRYPTO-1, CWE-327]
+  severity: high
+  references:
+    - https://cwe.mitre.org/data/definitions/327.html
+  custom:
+    owner: team-crypto
+```
+
+- **Every event names its hook files** in [`hookFiles`](./output.md#hookfiles), by their `id`. A hook file without one is named by its path as given on the command line, which changes when the file moves.
+- **An `id` is unique in a run:** frooky rejects two hook files with the same one.
+- **Describe what doesn't depend on the app,** e.g. the weakness (CWE) that the hooks look for. What a call means in one app is decided by whoever reads the events, see [Non-Goals](./design-goals.md#non-goals).
+
+Example: [`11_metadata`](./examples/android/java/11_metadata/)
 
 ### YAML Rules
 
@@ -280,8 +318,9 @@ frooky rejects a setting in a place where it can't work, and says where it belon
 
 Several hooks, also from different hook files, can hook the same method or function:
 
-- The method or function still runs once per call, and every hook records its own event with its own `params`, `returns` and `settings`.
-- Each hook applies its own filters. If one drops the call, the others still record it.
+- The method or function still runs once per call, and every hook records the call with its own `params`, `returns` and `settings`.
+- Hooks that record a call in exactly the same way share one event, which lists their hook files in [`hookFiles`](./output.md#hookfiles). A hook that shows the call differently has its own event.
+- Each hook applies its own filters. If one drops the call, the others still record it, and the event doesn't list its hook file.
 - Removing a hook, e.g. with [watch mode](./cli.md#watch-mode), stops only its events. The method or function is restored once its last hook is gone, with [exceptions on iPhones without a jailbreak](./ios.md#features-that-work-differently).
 - An identical declaration in the same file is only hooked once.
 - The events of one call have the same [`hashCode`](./output.md#common-event-fields), except for static methods, which have none.

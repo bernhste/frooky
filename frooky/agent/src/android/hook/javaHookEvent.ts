@@ -23,8 +23,8 @@ export class JavaHookEvent extends HookEvent {
     this.hook = hook;
   }
 
-  get type() {
-    return "hook-java";
+  get kind() {
+    return "java" as const;
   }
 
   get javaClass(): string {
@@ -56,6 +56,12 @@ export class JavaHookEvent extends HookEvent {
     const { javaClass, declaringClass, method, methodType } = this;
     if (fridaTypes) return { javaClass, declaringClass, method, methodType };
     return { javaClass: toJavaTypeName(javaClass), declaringClass: declaringClass && toJavaTypeName(declaringClass), method, methodType };
+  }
+
+  // With the types of the parameters, which tell the overloads of a method apart.
+  static targetOf(hook: JavaHook, fridaTypes: boolean): Record<string, unknown> {
+    const params = hook.method.argumentTypes.map((type) => String(type.className ?? type.name));
+    return { ...new JavaHookEvent(hook, undefined).targetFields(fridaTypes), params: fridaTypes ? params : params.map(toJavaTypeName) };
   }
 
   describeTarget(): string {

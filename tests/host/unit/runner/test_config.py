@@ -24,29 +24,29 @@ from frooky.runner.sdk_enums import resolve_enums
 class TestLoadHookConfigs:
     def test_loads_single_yaml_file(self, tmp_path):
         hook_file = tmp_path / "hooks.yaml"
-        hook_file.write_text("metadata: { category: STORAGE }\nhookCollections:\n  - javaClass: com.example.Foo\n    hooks: [bar]\n")
+        hook_file.write_text("metadata: { name: STORAGE }\nhookCollections:\n  - javaClass: com.example.Foo\n    hooks: [bar]\n")
 
         targets = load_hook_configs([hook_file])
 
-        assert targets == [{"metadata": {"category": "STORAGE"}, "hookCollections": [{"javaClass": "com.example.Foo", "hooks": ["bar"]}]}]
+        assert targets == [{"metadata": {"name": "STORAGE"}, "hookCollections": [{"javaClass": "com.example.Foo", "hooks": ["bar"]}]}]
 
     def test_loads_multiple_files_preserving_order(self, tmp_path):
         first = tmp_path / "first.yaml"
-        first.write_text("metadata: { category: A }\nhookCollections: []\n")
+        first.write_text("metadata: { name: A }\nhookCollections: []\n")
         second = tmp_path / "second.yml"
-        second.write_text("metadata: { category: B }\nhookCollections: []\n")
+        second.write_text("metadata: { name: B }\nhookCollections: []\n")
 
         targets = load_hook_configs([first, second])
 
-        assert [t["metadata"]["category"] for t in targets] == ["A", "B"]
+        assert [t["metadata"]["name"] for t in targets] == ["A", "B"]
 
     def test_loads_yaml_with_c_safe_loader(self, tmp_path):
         hook_file = tmp_path / "hooks.yaml"
-        hook_file.write_text("metadata: { category: CRYPTO }\nhookCollections:\n  - javaClass: javax.crypto.Cipher\n    hooks: [doFinal]\n")
+        hook_file.write_text("metadata: { name: CRYPTO }\nhookCollections:\n  - javaClass: javax.crypto.Cipher\n    hooks: [doFinal]\n")
 
         targets = load_hook_configs([hook_file])
 
-        assert targets == [{"metadata": {"category": "CRYPTO"}, "hookCollections": [{"javaClass": "javax.crypto.Cipher", "hooks": ["doFinal"]}]}]
+        assert targets == [{"metadata": {"name": "CRYPTO"}, "hookCollections": [{"javaClass": "javax.crypto.Cipher", "hooks": ["doFinal"]}]}]
 
     def test_reads_only_true_and_false_as_booleans(self, tmp_path):
         hook_file = tmp_path / "hooks.yaml"
@@ -116,12 +116,12 @@ class TestLoadHookConfigs:
 
     def test_loads_deprecated_json_file_and_warns(self, tmp_path, caplog):
         hook_file = tmp_path / "hooks.json"
-        hook_file.write_text(json.dumps({"metadata": {"category": "STORAGE"}, "hookCollections": []}))
+        hook_file.write_text(json.dumps({"metadata": {"name": "STORAGE"}, "hookCollections": []}))
 
         with caplog.at_level("WARNING"):
             targets = load_hook_configs([hook_file])
 
-        assert targets == [{"metadata": {"category": "STORAGE"}, "hookCollections": []}]
+        assert targets == [{"metadata": {"name": "STORAGE"}, "hookCollections": []}]
         assert "deprecated" in caplog.text.lower()
 
     def test_accepts_java_and_frida_syntax_for_java_types(self):
@@ -240,8 +240,32 @@ class TestLoadHookConfigs:
             with pytest.raises(ValueError, match="decoder"):
                 validate_hook_config(config(target, decoder))
 
+    def test_metadata_has_fixed_fields_and_custom_for_own_ones(self):
+        metadata = {
+            "id": "weak-ciphers_v2.1",
+            "name": "Weak ciphers",
+            "description": "d",
+            "platform": "Android",
+            "tags": ["MASVS-CRYPTO-1", "CWE-327"],
+            "version": 2,
+            "author": "a",
+            "severity": "high",
+            "references": ["https://example.com", "MASTG test of weak ciphers"],
+            "custom": {"cwe": 327, "owners": ["a", {"b": None}]},
+        }
+        validate_hook_config({"metadata": metadata, "hookCollections": []})
+        validate_hook_config({"metadata": {}, "hookCollections": []})
+
+        with pytest.raises(ValueError, match=r"metadata: 'tag' is no field of 'metadata'.*custom: \{ tag: \.\.\. \}"):
+            validate_hook_config({"metadata": {"tag": ["CWE-327"]}, "hookCollections": []})
+        with pytest.raises(ValueError, match="'category', 'cwe' are no fields of 'metadata'"):
+            validate_hook_config({"metadata": {"category": "CRYPTO", "cwe": 327}, "hookCollections": []})
+        for field, value in [("id", "weak ciphers"), ("id", ""), ("severity", "High"), ("severity", 3), ("tags", "CWE-327"), ("references", [1]), ("custom", 42), ("version", 1.5)]:
+            with pytest.raises(ValueError, match=f"metadata.{field}"):
+                validate_hook_config({"metadata": {field: value}, "hookCollections": []})
+
     def test_validates_against_json_schema(self, tmp_path):
-        validate_hook_config({"schemaVersion": 1, "metadata": {"custom": 42}, "hookCollections": []})
+        validate_hook_config({"schemaVersion": 1, "metadata": {"name": "n"}, "hookCollections": []})
 
         with pytest.raises(ValueError, match="schemaVersion"):
             validate_hook_config({"schemaVersion": 2, "hookCollections": []})

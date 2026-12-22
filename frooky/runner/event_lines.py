@@ -9,6 +9,11 @@ def split_events(ndjson: str) -> list[str]:
     return [line for line in ndjson.split("\n") if line]
 
 
+def is_call(line: str) -> bool:
+    # Without parsing: the agent writes `type` after `id` and `timestamp`, and a quote inside a string is escaped.
+    return '"type":"call"' in line[:128]
+
+
 def parse_event(line: str) -> dict | None:
     try:
         event = json.loads(line)

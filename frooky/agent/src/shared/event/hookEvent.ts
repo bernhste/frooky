@@ -1,4 +1,5 @@
 import type { DecodedArgs, DecodedReturnValue, DecodedValue } from "../decoders/decodedValue";
+import type { Hook, HookKind } from "../hook/hook";
 import type { HookStackTrace } from "../platformStackTrace";
 import { BaseEvent } from "./baseEvent";
 
@@ -10,6 +11,10 @@ export abstract class HookEvent extends BaseEvent {
   declare returnValue?: DecodedReturnValue;
   declare exception?: string;
   declare protected readonly hook?: object;
+  // Only set when hooks of several hook files recorded the call in the same way.
+  declare private mergedHookFiles?: string[];
+  declare private content?: { text: string; keepEmptyFields: boolean; fridaTypes: boolean };
+  abstract readonly kind: HookKind;
 
   constructor(decodedArgs?: DecodedArgs, returnValue?: DecodedReturnValue, stackTrace?: HookStackTrace, exception?: string, hashCode?: string) {
     super();
@@ -36,19 +41,54 @@ export abstract class HookEvent extends BaseEvent {
     return undefined;
   }
 
+  get type() {
+    return "call";
+  }
+
+  get hookFiles(): string[] {
+    if (this.mergedHookFiles) return this.mergedHookFiles;
+    const hookFile = (this.hook as Hook | undefined)?.hookFile;
+    return hookFile === undefined ? [] : [hookFile];
+  }
+
+  addHookFilesOf(other: HookEvent): void {
+    const hookFiles = (this.mergedHookFiles ??= this.hookFiles);
+    for (const hookFile of other.hookFiles) {
+      if (!hookFiles.includes(hookFile)) hookFiles.push(hookFile);
+    }
+  }
+
   // Written as text, which takes half as long as JSON.stringify() of the whole event.
   toJsonText(keepEmptyFields = false, fridaTypes = false): string {
+    const hookFiles = this.mergedHookFiles ? JSON.stringify(this.mergedHookFiles) : (this.hook as Hook | undefined)?.hookFilesText;
+    const { content } = this;
+    const sameContent = content && content.keepEmptyFields === keepEmptyFields && content.fridaTypes === fridaTypes;
+    return (
+      `{"id":"${this.id}","timestamp":"${this.timestamp}","type":"call","kind":"${this.kind}"` +
+      (hookFiles === undefined ? "" : `,"hookFiles":${hookFiles}`) +
+      (sameContent ? content.text : this.contentText(keepEmptyFields, fridaTypes)) +
+      "}"
+    );
+  }
+
+  // What the record says about the call. Kept for toJsonText(), which follows when the event is sent.
+  mergeKey(keepEmptyFields: boolean, fridaTypes: boolean): string {
+    const text = this.contentText(keepEmptyFields, fridaTypes);
+    this.content = { text, keepEmptyFields, fridaTypes };
+    return text;
+  }
+
+  private contentText(keepEmptyFields: boolean, fridaTypes: boolean): string {
     const { argsIn, argsOut, returnValue } = this.outputValues(fridaTypes);
     const values = keepEmptyFields
       ? jsonField("argsIn", argsIn) + jsonField("argsOut", argsOut) + jsonField("returnValue", returnValue)
       : jsonField("argsIn", nonEmpty(argsIn)) + jsonField("argsOut", nonEmpty(argsOut)) + jsonField("returnValue", compactReturnValue(returnValue));
     return (
-      `{"id":"${this.id}","timestamp":"${this.timestamp}"${this.targetText(fridaTypes)}` +
+      this.targetText(fridaTypes) +
       jsonField("hashCode", this.hashCode) +
       values +
       jsonField("exception", this.exception) +
-      jsonField("stackTrace", keepEmptyFields ? this.stackTrace : compactStackTrace(this.stackTrace)) +
-      "}"
+      jsonField("stackTrace", keepEmptyFields ? this.stackTrace : compactStackTrace(this.stackTrace))
     );
   }
 
@@ -60,7 +100,7 @@ export abstract class HookEvent extends BaseEvent {
     const variant = this.targetVariant();
     const cached = this.hook && targetTexts.get(this.hook);
     if (cached && cached.fridaTypes === fridaTypes && cached.variant === variant) return cached.text;
-    const text = Object.entries({ type: this.type, ...this.targetFields(fridaTypes) })
+    const text = Object.entries(this.targetFields(fridaTypes))
       .map(([name, value]) => jsonField(name, value))
       .join("");
     if (this.hook) targetTexts.set(this.hook, { text, variant, fridaTypes });

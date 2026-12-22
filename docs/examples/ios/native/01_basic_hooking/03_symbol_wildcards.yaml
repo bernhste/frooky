@@ -16,7 +16,7 @@ hookCollections:
   # Docs: https://developer.apple.com/documentation/coregraphics/cgrectgetwidth(_:)
   - module: CoreGraphics
     settings:
-      callerFilter: { startsWith: MASTestApp }   # only the app's calls, iOS calls them all the time
+      callerFilter: { startsWith: MASTestApp } # only the app's calls, iOS calls them all the time
     hooks:
       - symbol: CGRectGet*
         returns: double

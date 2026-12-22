@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import signal
@@ -312,7 +313,7 @@ class TestPrintSummary:
 class TestRunSessionLoss:
     def _make_wired_runner(self, monkeypatch, tmp_path, **option_overrides):
         hook_file = tmp_path / "hooks.yaml"
-        hook_file.write_text("category: TEST\nhooks: []\n")
+        hook_file.write_text("hookCollections: []\n")
 
         device = MagicMock()
         device.name = "Test Device"
@@ -325,7 +326,7 @@ class TestRunSessionLoss:
         monkeypatch.setattr("frooky.runner.runner.attach_or_spawn", lambda d, o, log=None: (session, None))
         monkeypatch.setattr("frooky.runner.runner.get_device_frida_version", lambda s: "16.0.0")
         monkeypatch.setattr("frooky.runner.runner.load_user_scripts", lambda session, agent, paths, feed, platform, runtime: [])
-        monkeypatch.setattr("frooky.runner.runner.load_hook_configs", lambda paths: [])
+        monkeypatch.setattr("frooky.runner.runner.load_hook_configs", lambda paths: [{"hookCollections": []} for _ in paths])
 
         defaults = {"hook_paths": [hook_file], "output_path": tmp_path / "out.json", "attach_pid": 1234}
         defaults.update(option_overrides)
@@ -817,6 +818,151 @@ class TestRunSpawn:
         out = capsys.readouterr().out
         assert "org.example.app (launched, attached)" in out
         assert "Launched org.example.app in the iOS Simulator via simctl and attached" in out
+
+
+class TestSessionRecords:
+    def _make_wired_runner(self, monkeypatch, tmp_path, hook_files: dict[str, str], **options):
+        paths = []
+        for name, content in hook_files.items():
+            path = tmp_path / name
+            path.write_text(content)
+            paths.append(path)
+
+        device = MagicMock()
+        device.name = "Test Device"
+        device.query_system_parameters.return_value = {"os": {"id": "android", "version": "15"}, "arch": "arm64"}
+        device.enumerate_applications.return_value = []
+        session = MagicMock()
+        script = MagicMock()
+        script.exports_sync.hook_summary.return_value = None
+        session.create_script.return_value = script
+
+        monkeypatch.setattr("frooky.runner.runner.get_device", lambda options, choose: device)
+        monkeypatch.setattr("frooky.runner.runner.detect_platform", lambda d, pid=None: "android")
+        monkeypatch.setattr("frooky.runner.runner.attach_or_spawn", lambda d, o, log=None: (session, None))
+        monkeypatch.setattr("frooky.runner.runner.get_device_frida_version", lambda s: "17.0.0")
+        monkeypatch.setattr("frooky.runner.runner.load_user_scripts", lambda session, agent, paths, feed, platform, runtime: [])
+
+        defaults = {"hook_paths": paths, "hook_file_names": {path: f"rules/{path.name}" for path in paths}, "output_path": tmp_path / "out.ndjson", "attach_pid": 1234}
+        runner = FrookyRunner(RunnerOptions(**{**defaults, **options}))
+        return runner, script, paths
+
+    def _run(self, monkeypatch, runner, steps=()):
+        pending = list(steps)
+
+        def fake_sleep(seconds):
+            if not pending:
+                raise KeyboardInterrupt
+            pending.pop(0)()
+
+        monkeypatch.setattr("frooky.runner.runner.time.sleep", fake_sleep)
+        exit_code = runner.run()
+        output = runner.options.output_path
+        return exit_code, [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()] if output.exists() else []
+
+    def test_the_output_starts_with_the_session_and_ends_with_how_it_ended(self, monkeypatch, tmp_path):
+        ecb = "metadata: { id: crypto-ecb-mode, severity: high, custom: { cwe: 327 } }\nhookCollections: []\n"
+        runner, script, _ = self._make_wired_runner(monkeypatch, tmp_path, {"ecb.yaml": ecb, "plain.yaml": "hookCollections: []\n"})
+        call = '{"id":"1","timestamp":"t","type":"call","kind":"native","hookFiles":["rules/plain.yaml"],"module":"libc.so","symbol":"open"}'
+        rows = [{"hookFile": "rules/plain.yaml", "kind": "native", "module": "libc.so", "symbol": "open", "state": "hooked", "recorded": 1, "filtered": 0}]
+        script.exports_sync.hook_summary.return_value = rows
+
+        exit_code, records = self._run(monkeypatch, runner, [lambda: runner.output.append(call)])
+
+        assert exit_code == 0
+        assert [record["type"] for record in records] == ["session-start", "call", "session-end"]
+        start, _, end = records
+        assert start["device"] == {"name": "Test Device", "platform": "Android", "os": "15", "arch": "arm64"}
+        assert start["target"] == {"pid": 1234, "spawned": False}
+        assert start["frida"]["device"] == "17.0.0"
+        assert [(hook_file["id"], hook_file["path"], hook_file.get("metadata")) for hook_file in start["hookFiles"]] == [
+            ("crypto-ecb-mode", "rules/ecb.yaml", {"id": "crypto-ecb-mode", "severity": "high", "custom": {"cwe": 327}}),
+            ("rules/plain.yaml", "rules/plain.yaml", None),
+        ]
+        assert (end["reason"], end["hooks"]) == ("user-interrupt", rows)
+        assert end["duration"] >= 0
+
+    def test_names_each_hook_file_to_the_agent_as_given_on_the_command_line(self, monkeypatch, tmp_path):
+        runner, script, _ = self._make_wired_runner(monkeypatch, tmp_path, {"a.yaml": "hookCollections: []\n"})
+
+        self._run(monkeypatch, runner, [lambda: runner._on_key("r")])
+
+        script.exports_sync.load_frooky_configs.assert_called_once_with([{"hookCollections": []}], ["rules/a.yaml"])
+        script.exports_sync.update_frooky_config.assert_called_once_with("rules/a.yaml", {"hookCollections": []}, True)
+
+    def test_reads_the_hook_summary_before_the_agent_removes_its_hooks(self, monkeypatch, tmp_path):
+        runner, script, _ = self._make_wired_runner(monkeypatch, tmp_path, {"a.yaml": "hookCollections: []\n"})
+        calls = []
+        script.exports_sync.hook_summary.side_effect = lambda: calls.append("hook_summary")
+        script.exports_sync.prepare_detach.side_effect = lambda: calls.append("prepare_detach")
+
+        self._run(monkeypatch, runner)
+
+        assert calls == ["hook_summary", "prepare_detach"]
+
+    def test_a_session_that_the_app_ended_has_no_hooks_in_its_last_record(self, monkeypatch, tmp_path):
+        runner, script, _ = self._make_wired_runner(monkeypatch, tmp_path, {"a.yaml": "hookCollections: []\n"})
+
+        exit_code, records = self._run(monkeypatch, runner, [lambda: runner._on_session_detached("process-terminated", None)])
+
+        assert exit_code == 1
+        script.exports_sync.hook_summary.assert_not_called()
+        assert records[-1]["type"] == "session-end"
+        assert records[-1]["reason"] == "process-terminated"
+        assert "hooks" not in records[-1]
+
+    def test_a_run_that_reaches_no_device_still_has_both_records(self, monkeypatch, tmp_path):
+        runner, _, _ = self._make_wired_runner(monkeypatch, tmp_path, {"a.yaml": "hookCollections: []\n"})
+        monkeypatch.setattr("frooky.runner.runner.get_device", MagicMock(side_effect=RuntimeError("no device")))
+
+        exit_code, records = self._run(monkeypatch, runner)
+
+        assert exit_code == 1
+        assert [record["type"] for record in records] == ["session-start", "session-end"]
+        assert "device" not in records[0]
+        assert (records[1]["reason"], records[1]["message"]) == ("error", "no device")
+        assert "duration" not in records[1]
+
+    def test_minimal_output_has_only_the_calls(self, monkeypatch, tmp_path):
+        runner, _, _ = self._make_wired_runner(monkeypatch, tmp_path, {"a.yaml": "hookCollections: []\n"}, minimal=True)
+        call = '{"id":"1","timestamp":"t","type":"call","kind":"native","hookFiles":["rules/a.yaml"],"module":"libc.so","symbol":"open"}'
+        hook = '{"id":"2","timestamp":"t","type":"hook","state":"hooked","hookFile":"rules/a.yaml","kind":"native","module":"libc.so","symbol":"open"}'
+
+        _, records = self._run(monkeypatch, runner, [lambda: runner.output.append(f"{hook}\n{call}")])
+
+        assert records == [{"module": "libc.so", "symbol": "open"}]
+
+    def test_rejects_two_hook_files_with_the_same_id_before_connecting(self, monkeypatch, tmp_path, capsys):
+        same = "metadata: { id: crypto }\nhookCollections: []\n"
+        runner, _, _ = self._make_wired_runner(monkeypatch, tmp_path, {"a.yaml": same, "b.yaml": same})
+        get_device = MagicMock()
+        monkeypatch.setattr("frooky.runner.runner.get_device", get_device)
+
+        exit_code, records = self._run(monkeypatch, runner)
+
+        assert exit_code == 1
+        assert not runner.options.output_path.exists()
+        assert records == []
+        get_device.assert_not_called()
+        assert "The hook files rules/a.yaml and rules/b.yaml have the same id 'crypto'" in " ".join(capsys.readouterr().out.split())
+
+    def test_the_same_hook_file_given_twice_is_no_conflict(self, monkeypatch, tmp_path):
+        runner, _, paths = self._make_wired_runner(monkeypatch, tmp_path, {"a.yaml": "metadata: { id: crypto }\nhookCollections: []\n"})
+        runner.options.hook_paths = [paths[0], paths[0]]
+
+        exit_code, records = self._run(monkeypatch, runner)
+
+        assert exit_code == 0
+        assert [hook_file["id"] for hook_file in records[0]["hookFiles"]] == ["crypto"]
+
+    def test_does_not_reload_a_hook_file_that_takes_the_id_of_another(self, monkeypatch, tmp_path, capsys):
+        files = {"a.yaml": "metadata: { id: first }\nhookCollections: []\n", "b.yaml": "metadata: { id: second }\nhookCollections: []\n"}
+        runner, script, paths = self._make_wired_runner(monkeypatch, tmp_path, files, watch=True)
+
+        self._run(monkeypatch, runner, [lambda: _rewrite(paths[1], "metadata: { id: first }\nhookCollections: []\n")])
+
+        script.exports_sync.update_frooky_config.assert_not_called()
+        assert "Not reloaded b.yaml, keeping the previous version: The hook files rules/a.yaml and rules/b.yaml have the same id 'first'" in " ".join(capsys.readouterr().out.split())
 
 
 def _rewrite(path, content):

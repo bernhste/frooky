@@ -41,6 +41,9 @@ def test_app_ends_while_events_stream(end_signal, tmp_path, start_android_app, a
     )
 
     assert code == 1, output
-    events = [json.loads(line) for line in output_file_path.read_text(encoding="utf-8").splitlines()]
+    records = [json.loads(line) for line in output_file_path.read_text(encoding="utf-8").splitlines()]
+    events = [record for record in records if record["type"] == "call"]
     assert len(events) >= 1000
     assert {event["symbol"] for event in events} == {"atoi"}
+    assert (records[0]["type"], records[-1]["type"], records[-1]["reason"]) == ("session-start", "session-end", "process-terminated")
+    assert "hooks" not in records[-1]

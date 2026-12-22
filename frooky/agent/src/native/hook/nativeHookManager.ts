@@ -337,7 +337,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     return this.frookyAgent.targetReady ?? Promise.resolve();
   }
 
-  public registerHooks(hooks: NativeHook[], source?: string): number {
+  protected installHooks(hooks: NativeHook[], source?: string): number {
     let countSuccessfulHooks = 0;
     // Compile before installing any hook because a hook on `mmap` would hang CModule compilation.
     if (hooks.length > 0) compileFilteredListener();
@@ -380,6 +380,10 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
 
   public override crashHookLookup(): HookedCodeIndex<NativeHook> {
     return this.hookIndex;
+  }
+
+  protected targetOf(hook: NativeHook): Record<string, unknown> {
+    return NativeHookEvent.targetOf(hook);
   }
 
   public describeInstalledHook(hook: NativeHook): string | undefined {

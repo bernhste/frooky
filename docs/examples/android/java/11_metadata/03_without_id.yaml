@@ -1,0 +1,29 @@
+metadata:
+  name: "A Hook File Without an Id (Android)"
+  description: |
+    Without `metadata.id`, the output names a hook file by its path, as it is given on the command line.
+  platform: Android
+  version: 1
+  author: frooky dev
+
+# Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
+# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/11_metadata/*.yaml
+# See:    docs/hook-files.md#metadata, docs/output.md#hookfiles
+
+hookCollections:
+  # Docs: https://developer.android.com/reference/javax/crypto/Cipher#getInstance(java.lang.String)
+  - javaClass: javax.crypto.Cipher
+    hooks:
+      - method: getInstance
+        params:
+          - [java.lang.String, transformation]
+  # Docs: https://developer.android.com/reference/java/security/MessageDigest#getInstance(java.lang.String)
+  - javaClass: java.security.MessageDigest
+    hooks:
+      - method: getInstance
+        params:
+          - [java.lang.String, algorithm]
+
+# Expected events:
+#   Cipher.getInstance("AES/GCM/NoPadding"): the event that 01_cipher_transformations.yaml records too, see there
+#   MessageDigest.getInstance("SHA-256"):    "hookFiles": ["docs/examples/android/java/11_metadata/03_without_id.yaml"]

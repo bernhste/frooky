@@ -1,4 +1,5 @@
 import type { InputFrookyConfig } from "../frookyConfig";
+import type { HookKind } from "../hook/hook";
 import { plural } from "../utils";
 
 export type HookProgress = { hooked: number; resolving: number; waiting: number; notFound: number };
@@ -20,6 +21,18 @@ export type HookStatistic = {
   filtered: number;
   decodeMs: number;
   alsoHookedBy: AlsoHookedBy[];
+};
+
+// One hook as the last record of the output lists it.
+export type HookSummary = {
+  hookFile?: string;
+  kind: HookKind;
+  target: Record<string, unknown>;
+  state: "hooked" | "waiting" | "notFound" | "skipped";
+  recorded: number;
+  filtered: number;
+  waitsFor?: string;
+  reason?: string;
 };
 
 export type AlsoHookedBy = { config: string; declaration: string; target: string; overloads: number | null };

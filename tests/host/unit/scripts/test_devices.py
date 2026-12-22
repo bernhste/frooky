@@ -391,6 +391,7 @@ class TestAgentTestCommand:
             "./src/FrookyAgent.detach.test.ts",
             "./src/FrookyAgent.hookProgress.test.ts",
             "./src/FrookyAgent.load.test.ts",
+            "./src/FrookyAgent.records.test.ts",
         ]
 
     def test_deduplicates_shared_suites_across_multiple_devices_and_runs_in_parallel(self):
@@ -428,7 +429,8 @@ class TestAgentTestCommand:
 
         by_first_flag = {" ".join(cmd[:5]): cmd for cmd in cmds}
         assert ["npm", "run", "test:android", "--", "-D", "emulator-5554"] in cmds
-        assert ["npm", "run", "frida-test:android", "--", "-D", "emulator-5556", "./src/android", "./src/gum", "./src/native"] in cmds
+        frooky_agent_tests = _device_tests.FROOKY_AGENT_TEST_PATHS
+        assert ["npm", "run", "frida-test:android", "--", "-D", "emulator-5556", "./src/android", "./src/gum", "./src/native", *frooky_agent_tests] in cmds
         assert by_first_flag["npx frida-test -H 127.0.0.1:27042 -n"] == [
             "npx",
             "frida-test",
@@ -439,6 +441,7 @@ class TestAgentTestCommand:
             "./src/ios",
             "./src/gum",
             "./src/native",
+            *frooky_agent_tests,
         ]
 
     def test_parallel_integration_assigns_distinct_appium_system_ports_and_serializes_adb_by_default(self):

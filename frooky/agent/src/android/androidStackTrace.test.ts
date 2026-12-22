@@ -61,7 +61,8 @@ async function buildInNativeHook(limit: number, variants: Variant[] = [{}]): Pro
     },
   });
   try {
-    const identity = new NativeFunction(cm.identity, "int", ["int"]);
+    // The hook runs Java code, and ART must get the signals it raises there: Frida's default mode takes them.
+    const identity = new NativeFunction(cm.identity, "int", ["int"], { exceptions: "propagate" });
     await untilHooked(
       () => identity(1),
       () => result !== undefined,

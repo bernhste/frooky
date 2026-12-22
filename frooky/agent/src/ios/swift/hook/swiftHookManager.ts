@@ -397,7 +397,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     };
   }
 
-  registerHooks(hooks: SwiftHook[], source?: string): number {
+  protected installHooks(hooks: SwiftHook[], source?: string): number {
     let countSuccessfulHooks = 0;
     for (const hook of hooks) {
       if (this.installedHooks.has(hook)) {
@@ -436,6 +436,10 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
 
   override crashHookLookup(): HookedCodeIndex<SwiftHook> {
     return this.hookIndex;
+  }
+
+  protected targetOf(hook: SwiftHook): Record<string, unknown> {
+    return SwiftHookEvent.targetOf(hook);
   }
 
   describeInstalledHook(hook: SwiftHook): string | undefined {

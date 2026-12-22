@@ -311,14 +311,24 @@ def _matches_subset_pattern_recursive(event, pattern):
     return event == pattern
 
 
-def _iter_events(output_file_path):
-    with open(output_file_path, encoding="utf8") as handle:
+def _iter_records(output_file_path):
+    with open(output_file_path, encoding="utf8", errors="replace") as handle:
         for line in handle:
             try:
                 entry = json.loads(line)
             except json.JSONDecodeError:
                 continue
             yield entry
+
+
+def _iter_events(output_file_path):
+    # The recorded calls. A record of `--minimal` has no `type`, and is always one.
+    return (record for record in _iter_records(output_file_path) if record.get("type", "call") == "call")
+
+
+@pytest.fixture
+def output_records(output_file_path):
+    return lambda: list(_iter_records(output_file_path))
 
 
 @pytest.fixture
@@ -838,14 +848,7 @@ def _hooks_resolved(chunks):
 def _count_events(output_file_path):
     if not output_file_path.is_file():
         return 0
-    count = 0
-    for line in output_file_path.read_text(encoding="utf8", errors="replace").splitlines():
-        try:
-            json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        count += 1
-    return count
+    return sum(1 for _ in _iter_events(output_file_path))
 
 
 def _fail(message, chunks=None):

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TextIO
 
 from ..events import describe_event
-from .event_lines import split_events
+from .event_lines import is_call, split_events
 from .json_format import format_array_item
 from .minimal import minimize_ndjson
 
@@ -86,6 +86,8 @@ class OutputWriter:
     def append(self, ndjson: str) -> bool:
         if self.minimal:
             ndjson = minimize_ndjson(ndjson)
+            if not ndjson:
+                return not self._closed
         if self.output_format == "json":
             text = self._format_array_items(ndjson)
         else:
@@ -127,7 +129,7 @@ class OutputWriter:
         file.flush()
 
     def record_events(self, lines: list[str]) -> None:
-        self.event_count += len(lines)
+        self.event_count += sum(map(is_call, lines))
         for line in reversed(lines):
             try:
                 event = json.loads(line)

@@ -55,9 +55,9 @@
     "FrookyMetadata": {
       "type": "object",
       "properties": {
-        "platform": {
-          "$ref": "#/definitions/Platform",
-          "description": "Platform the hook file is written for."
+        "id": {
+          "$ref": "#/definitions/HookFileId",
+          "description": "Identifier of the hook file. The `hookFiles` of a recorded call name it. Hook files of one run need different identifiers. Default: the path of the file."
         },
         "name": {
           "type": "string",
@@ -67,20 +67,48 @@
           "type": "string",
           "description": "Short description of what the hooks capture."
         },
-        "category": {
-          "type": "string",
-          "description": "Category of the hook file, e.g. `CRYPTO`."
+        "platform": {
+          "$ref": "#/definitions/Platform",
+          "description": "Platform the hook file is written for."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Tags of the hook file, e.g. `[MASVS-CRYPTO-1, CWE-327]`."
+        },
+        "version": {
+          "$ref": "#/definitions/MetadataVersion",
+          "description": "Version of the hook file, a whole number."
         },
         "author": {
           "type": "string",
           "description": "Author or organization that maintains the hook file."
         },
-        "version": {
-          "$ref": "#/definitions/MetadataVersion",
-          "description": "Version of the hook file, a whole number."
+        "severity": {
+          "$ref": "#/definitions/Severity",
+          "description": "Severity of the risk the hook file tests for. frooky passes it on and doesn't use it."
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Where to read more, e.g. a URL or the name of a test."
+        },
+        "custom": {
+          "$ref": "#/definitions/Record_string_unknown",
+          "description": "Own fields of any form. frooky passes them on and doesn't check them."
         }
       },
-      "description": "Descriptive information about a hook file. Informational: it changes neither the hooks nor the events, and may contain further fields of your own."
+      "additionalProperties": false,
+      "description": "Descriptive information about a hook file. Informational: it doesn't change the hooks. The output names the `id` in every recorded call, and has the whole block in the `session-start` record. Own fields go into `custom`."
+    },
+    "HookFileId": {
+      "type": "string",
+      "description": "Identifier of a hook file, e.g. `weak-ciphers`: letters, digits, `.`, `_` and `-`.",
+      "pattern": "^[A-Za-z0-9._-]+$"
     },
     "Platform": {
       "type": "string",
@@ -93,6 +121,21 @@
     "MetadataVersion": {
       "type": "integer",
       "description": "Version of a hook file: a whole number, e.g. `1`."
+    },
+    "Severity": {
+      "type": "string",
+      "enum": [
+        "info",
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
+      "description": "How severe the risk is that a hook file tests for, as its author rates it."
+    },
+    "Record_string_unknown": {
+      "type": "object",
+      "additionalProperties": {}
     },
     "InputSettings": {
       "type": "object",

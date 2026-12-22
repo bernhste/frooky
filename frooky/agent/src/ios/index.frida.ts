@@ -4,6 +4,7 @@ import { iosPlatform } from "./platform";
 
 //%%% REPLACE START
 const frookyConfigs: InputFrookyConfig[] = [{}] as InputFrookyConfig[];
+const frookyConfigIds: string[] = [];
 //%%% REPLACE STOP
 
-createStandalone(iosPlatform, frookyConfigs);
+createStandalone(iosPlatform, frookyConfigs, frookyConfigIds);

@@ -383,7 +383,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     };
   }
 
-  registerHooks(hooks: ObjcHook[], source?: string): number {
+  protected installHooks(hooks: ObjcHook[], source?: string): number {
     let countSuccessfulHooks = 0;
     for (const hook of hooks) {
       if (this.installedHooks.has(hook)) {
@@ -432,6 +432,10 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         `${plural(this.swizzler.retiredCount, "restored Objective-C method")} still in use after ${DETACH_RELEASE_TIMEOUT_MS} ms, the app may crash when frooky detaches`,
       );
     }
+  }
+
+  protected targetOf(hook: ObjcHook): Record<string, unknown> {
+    return ObjcHookEvent.targetOf(hook);
   }
 
   describeInstalledHook(hook: ObjcHook): string | undefined {

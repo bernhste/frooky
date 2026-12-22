@@ -94,5 +94,5 @@ Say what to do before why. Leave internals, e.g. class names of the agent, to Un
    ```bash
    uv run python .agents/skills/write-docs/check_docs.py --fix   # writes the tables of contents
    cd frooky/agent && npx prettier --write <changed files>
-   uv run scripts/check.py prettier markdownlint docs em-dashes  # formatting, lint, links, anchors, tables of contents, em dashes
+   uv run scripts/format_and_lint.py prettier markdownlint docs em-dashes  # formatting, lint, links, anchors, tables of contents, em dashes
    ```
